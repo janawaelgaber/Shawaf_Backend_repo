@@ -8,15 +8,15 @@ info:
     Bodies match 02-internal-contracts.md and the current Jira tickets.
     Phase 2 routes are included only where a ticket already defines the body.
 servers:
-  - url: http://inference-api:8000/internal/v1
-  - url: http://localhost:8000/internal/v1
+  - url: http://inference-api:8000
+  - url: http://localhost:8000
 security:
   - shawafService: []
     shawafTimestamp: []
     hmac: []
     requestId: []
 paths:
-  /health/live:
+  /internal/v1/health/live:
     get:
       summary: Inference liveness
       operationId: aiHealthLive
@@ -28,7 +28,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/LiveEnvelope" }
         "401": { $ref: "#/components/responses/Error" }
-  /health/ready:
+  /internal/v1/health/ready:
     get:
       summary: Inference readiness
       operationId: aiHealthReady
@@ -40,7 +40,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ReadyEnvelope" }
         "401": { $ref: "#/components/responses/Error" }
-  /processing-jobs:
+  /internal/v1/processing-jobs:
     post:
       summary: Submit processing job
       operationId: submitProcessingJob
@@ -67,7 +67,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
-  /processing-jobs/{jobId}:
+  /internal/v1/processing-jobs/{jobId}:
     parameters:
       - $ref: "#/components/parameters/JobId"
     get:
@@ -82,7 +82,7 @@ paths:
               schema: { $ref: "#/components/schemas/ProcessingJobStateEnvelope" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-  /processing-jobs/{jobId}/cancel:
+  /internal/v1/processing-jobs/{jobId}/cancel:
     parameters:
       - $ref: "#/components/parameters/JobId"
     post:
@@ -96,7 +96,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProcessingJobCancelledEnvelope" }
         "401": { $ref: "#/components/responses/Error" }
-  /search:
+  /internal/v1/search:
     post:
       summary: Internal search
       operationId: internalSearch
@@ -118,7 +118,7 @@ paths:
                 data:
                   hits: []
         "401": { $ref: "#/components/responses/Error" }
-  /vocabulary:
+  /internal/v1/vocabulary:
     get:
       summary: Vocabulary labels
       operationId: getVocabulary
@@ -130,7 +130,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/VocabularyEnvelope" }
         "401": { $ref: "#/components/responses/Error" }
-  /live-events/labels:
+  /internal/v1/live-events/labels:
     get:
       summary: Live event labels
       operationId: getLiveEventLabels
@@ -150,7 +150,7 @@ paths:
                     - { name: crowd_formation, min_score: 0.60, min_duration_ms: 3000, cooldown_s: 120 }
                     - { name: fire, min_score: 0.60, min_duration_ms: 1000, cooldown_s: 300 }
         "401": { $ref: "#/components/responses/Error" }
-  /clip-jobs:
+  /internal/v1/clip-jobs:
     post:
       summary: Submit clip job
       operationId: submitClipJob
@@ -176,7 +176,7 @@ paths:
               schema: { $ref: "#/components/schemas/ClipJobReadyEnvelope" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
-  /clip-jobs/{clipJobId}:
+  /internal/v1/clip-jobs/{clipJobId}:
     parameters:
       - $ref: "#/components/parameters/ClipJobId"
     get:
@@ -191,7 +191,7 @@ paths:
               schema: { $ref: "#/components/schemas/ClipJobStateEnvelope" }
         "401": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-  /live-streams/{cameraId}:
+  /internal/v1/live-streams/{cameraId}:
     parameters:
       - $ref: "#/components/parameters/CameraId"
     put:
@@ -224,7 +224,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/LiveStreamDeleteEnvelope" }
         "401": { $ref: "#/components/responses/Error" }
-  /live-streams:
+  /internal/v1/live-streams:
     get:
       summary: List live streams
       operationId: listLiveStreams
@@ -236,7 +236,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/LiveStreamListEnvelope" }
         "401": { $ref: "#/components/responses/Error" }
-  /system/status:
+  /internal/v1/system/status:
     get:
       summary: Inference system status
       operationId: getInferenceSystemStatus
@@ -248,7 +248,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SystemStatusEnvelope" }
         "401": { $ref: "#/components/responses/Error" }
-  /models/active:
+  /internal/v1/models/active:
     get:
       summary: Active model manifests
       operationId: getActiveModels
@@ -260,7 +260,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ActiveModelsEnvelope" }
         "401": { $ref: "#/components/responses/Error" }
-  /processing-segments:
+  /internal/v1/processing-segments:
     post:
       summary: Queue one upload segment
       operationId: submitProcessingSegment
@@ -277,7 +277,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProcessingSegmentEnvelope" }
         "401": { $ref: "#/components/responses/Error" }
-  /queries/parse:
+  /internal/v1/queries/parse:
     post:
       summary: Parse a search query
       operationId: parseQuery
