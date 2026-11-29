@@ -3,13 +3,13 @@ import { AlertsModule } from '../alerts/alerts.module';
 import { ClipsModule } from '../clips/clips.module';
 import { HmacModule } from '../common/hmac/hmac.module';
 import { VideosModule } from '../videos/videos.module';
-import { CallbackDatabase } from './callback-database';
+import { CallbackDatabaseModule } from './callback-database.module';
 import { InternalCallbacksController } from './internal-callbacks.controller';
 import { InternalCallbacksService } from './internal-callbacks.service';
 
 @Module({
-  imports: [HmacModule, VideosModule, AlertsModule, ClipsModule],
+  imports: [HmacModule, VideosModule, AlertsModule, ClipsModule, CallbackDatabaseModule],
   controllers: [InternalCallbacksController],
-  providers: [CallbackDatabase, InternalCallbacksService],
+  providers: [InternalCallbacksService],
 })
 export class InternalCallbacksModule {}

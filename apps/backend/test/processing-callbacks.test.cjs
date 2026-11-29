@@ -22,15 +22,16 @@ const firstReceipt = { data: { accepted: true, duplicate: false } };
 const duplicateReceipt = { data: { accepted: true, duplicate: true } };
 const mediaInfo = { duration_ms: 1000, width: 1280, height: 720, fps: 25, codec: 'h264' };
 
-async function startApp(t, module) {
+async function startApp(t, module, configure) {
   const app = await NestFactory.create(module, { rawBody: true, logger: false });
   t.after(() => app.close());
+  configure?.(app);
   app.useGlobalFilters(new ShawafExceptionFilter());
   app.setGlobalPrefix('api/v1', { exclude: ['internal/{*path}'] });
   await app.listen(0, '127.0.0.1');
   const origin = await app.getUrl();
 
-  return async (path, payload, signingSecret = secret) => {
+  const post = async (path, payload, signingSecret = secret) => {
     const body = JSON.stringify(payload);
     const timestamp = String(Math.floor(Date.now() / 1000));
     const bodyHash = createHash('sha256').update(body).digest('hex');
@@ -49,10 +50,11 @@ async function startApp(t, module) {
     });
     return { status: response.status, body: await response.json() };
   };
+  return { origin, post };
 }
 
 async function startProcessingApp(t, module) {
-  const post = await startApp(t, module);
+  const { post } = await startApp(t, module);
   return (jobId, kind, fields, signingSecret) => post(
     `/internal/v1/processing-jobs/${jobId}/${kind}`,
     { job_id: jobId, sequence: 1, sent_at: new Date().toISOString(), ...fields },
@@ -168,7 +170,7 @@ test('signed processing callbacks apply once and roll back unsuccessful deliveri
 });
 
 test('the real app mounts the guarded callbacks and reports unavailable downstream services', async (t) => {
-  const post = await startApp(t, AppModule);
+  const { post } = await startApp(t, AppModule);
   const jobId = randomUUID();
   const processingPath = `/internal/v1/processing-jobs/${jobId}/progress`;
   const processing = { job_id: jobId, sequence: 1, sent_at: new Date().toISOString(), stage: 'probe' };
@@ -177,15 +179,6 @@ test('the real app mounts the guarded callbacks and reports unavailable downstre
   assert.equal(invalid.body.error.code, 'INVALID_SIGNATURE');
   const requests = [
     [processingPath, processing],
-    ['/internal/v1/live-events', {
-      camera_id: randomUUID(),
-      organization_id: randomUUID(),
-      label: 'fight',
-      score: 0.9,
-      external_event_id: 'test-event',
-      sequence: 1,
-      sent_at: new Date().toISOString(),
-    }],
     [`/internal/v1/clip-jobs/${jobId}/status`, {
       clip_job_id: jobId, sequence: 1, state: 'ready', clip_ref: 'clips/test.mp4',
     }],
@@ -327,7 +320,7 @@ test('live and clip callbacks verify signatures, validate payloads and forward n
     ],
   })(MediaCallbackTestModule);
 
-  const post = await startApp(t, MediaCallbackTestModule);
+  const { post } = await startApp(t, MediaCallbackTestModule);
   const livePath = '/internal/v1/live-events';
   const clipPath = `/internal/v1/clip-jobs/${clipJobId}/status`;
   const event = {
@@ -368,4 +361,101 @@ test('live and clip callbacks verify signatures, validate payloads and forward n
   assert.deepEqual(await post(clipPath, failed), { status: 200, body: firstReceipt });
   assert.deepEqual(clipUpdates, [ready, failed]);
   assert.equal(receipts.size, 4);
+});
+
+test('live callbacks store one alert per organization and the alert list honors camera scope', {
+  skip: !testDatabaseUrl && 'Set SCRUM133_TEST_DATABASE_URL to a disposable database with both migrations',
+}, async (t) => {
+  const database = new CallbackDatabase({ datasourceUrl: testDatabaseUrl });
+  const organizations = [randomUUID(), randomUUID()];
+  const sites = [randomUUID(), randomUUID()];
+  const cameras = [randomUUID(), randomUUID(), randomUUID()];
+  const eventId = randomUUID();
+  const restrictedEventId = randomUUID();
+  const previousUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = testDatabaseUrl;
+  t.after(() => {
+    if (previousUrl === undefined) {
+      delete process.env.DATABASE_URL;
+    } else {
+      process.env.DATABASE_URL = previousUrl;
+    }
+  });
+
+  try {
+    await database.$transaction([
+      ...organizations.map((id) => database.organization.create({ data: { id, name: 'Test org', kind: 'test' } })),
+      ...sites.map((id, index) => database.site.create({
+        data: { id, organizationId: organizations[index], name: 'Test site' },
+      })),
+      ...cameras.map((id, index) => database.camera.create({
+        data: {
+          id, organizationId: organizations[index === 1 ? 1 : 0],
+          siteId: sites[index === 1 ? 1 : 0], displayName: 'Test camera',
+        },
+      })),
+    ]);
+    const { origin, post } = await startApp(t, AppModule, (app) => {
+      app.use((request, _response, next) => {
+        if (request.headers.authorization === 'Bearer scoped-test-session') {
+          request.cameraScope = { organization_id: organizations[0], camera_ids: [cameras[0]] };
+        }
+        next();
+      });
+    });
+    const livePath = '/internal/v1/live-events';
+    const event = {
+      camera_id: cameras[0],
+      organization_id: organizations[0],
+      label: 'fight',
+      score: 0.9,
+      external_event_id: eventId,
+      sequence: 1,
+      sent_at: '2026-11-29T10:00:00.000Z',
+    };
+    const [first, second] = await Promise.all([
+      post(livePath, event),
+      post(livePath, { ...event, sequence: 2 }),
+    ]);
+    assert.deepEqual(first, { status: 200, body: firstReceipt });
+    assert.deepEqual(second, { status: 200, body: firstReceipt });
+    assert.deepEqual(await post(livePath, event), { status: 200, body: duplicateReceipt });
+    assert.equal(await database.alert.count({ where: { organizationId: organizations[0], externalEventId: eventId } }), 1);
+
+    assert.deepEqual(await post(livePath, {
+      ...event, camera_id: cameras[1], organization_id: organizations[1],
+    }), { status: 200, body: firstReceipt });
+    assert.equal(await database.alert.count({ where: { externalEventId: eventId } }), 2);
+    assert.deepEqual(await post(livePath, {
+      ...event, camera_id: cameras[2], external_event_id: restrictedEventId,
+    }), { status: 200, body: firstReceipt });
+
+    const url = `${origin}/api/v1/alerts`;
+    assert.equal((await fetch(url)).status, 401);
+    const list = await fetch(url, { headers: { authorization: 'Bearer scoped-test-session' } });
+    assert.equal(list.status, 200);
+    const saved = await database.alert.findUniqueOrThrow({
+      where: { organizationId_externalEventId: { organizationId: organizations[0], externalEventId: eventId } },
+    });
+    assert.deepEqual(await list.json(), { data: { items: [{
+      alert_id: saved.alertId,
+      camera_id: cameras[0],
+      organization_id: organizations[0],
+      label: event.label,
+      external_event_id: eventId,
+      opened_at: event.sent_at,
+      status: 'new',
+    }] } });
+  } finally {
+    await database.$transaction([
+      database.callbackReceipt.deleteMany({ where: { resourceId: { in: [
+        ...organizations.map((id) => `${id}:${eventId}`), `${organizations[0]}:${restrictedEventId}`,
+      ] } } }),
+      database.alert.deleteMany({ where: { organizationId: { in: organizations } } }),
+      database.camera.deleteMany({ where: { id: { in: cameras } } }),
+      database.site.deleteMany({ where: { id: { in: sites } } }),
+      database.organization.deleteMany({ where: { id: { in: organizations } } }),
+    ]);
+    await database.$disconnect();
+  }
 });
