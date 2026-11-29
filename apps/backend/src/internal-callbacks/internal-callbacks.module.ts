@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
 import { HmacModule } from '../common/hmac/hmac.module';
+import { VideosModule } from '../videos/videos.module';
+import { CallbackDatabase } from './callback-database';
+import { InternalCallbacksController } from './internal-callbacks.controller';
+import { InternalCallbacksService } from './internal-callbacks.service';
 
-/**
- * SCRUM-117 and SCRUM-133 controllers must apply @UseGuards(InferenceSignatureGuard).
- * Each callback returns { data: { accepted, duplicate } }.
- */
-@Module({ imports: [HmacModule] })
+@Module({
+  imports: [HmacModule, VideosModule],
+  controllers: [InternalCallbacksController],
+  providers: [CallbackDatabase, InternalCallbacksService],
+})
 export class InternalCallbacksModule {}
