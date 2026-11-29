@@ -3,10 +3,12 @@ import { ErrorCode, ShawafException } from '../common/errors/shawaf-exception';
 import { signInferenceRequest } from '../common/hmac/hmac.util';
 import { nestConfig } from '../config/config';
 import type { ProcessingJobRequest } from './generated/processing-job';
+import type { InternalSearchRequest, SearchHit } from './generated/search';
 
 const PROCESSING_JOB_PATH = '/internal/v1/processing-jobs';
+const SEARCH_PATH = '/internal/v1/search';
 const MAX_PROCESSING_JOB_RETRIES = 3;
-const PROCESSING_JOB_TIMEOUT_MS = 5_000;
+const INFERENCE_TIMEOUT_MS = 5_000;
 
 export type ProcessingJob = Pick<ProcessingJobRequest,
   | 'job_id'
@@ -48,21 +50,10 @@ export class InferenceClient {
       attempt: job.attempt,
       requested_at: job.requested_at,
     };
-    const body = JSON.stringify(payload);
-    const url = new URL(PROCESSING_JOB_PATH, nestConfig.inferenceBaseUrl);
-    const headers = {
-      'Content-Type': 'application/json',
-      ...signInferenceRequest('POST', url.pathname, Buffer.from(body), requestId),
-    };
+    const post = this.prepareSignedPost(PROCESSING_JOB_PATH, payload, requestId);
 
     for (let retries = 0; ; retries += 1) {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers,
-        body,
-        redirect: 'error',
-        signal: AbortSignal.timeout(PROCESSING_JOB_TIMEOUT_MS),
-      }).catch(() => {
+      const response = await post().catch(() => {
         throw new BadGatewayException('Could not reach inference to submit processing job');
       });
       const result = await response.json().catch(() => null) as {
@@ -106,5 +97,34 @@ export class InferenceClient {
       }
       throw new BadGatewayException('Inference returned an unexpected processing job response');
     }
+  }
+
+  async search(request: InternalSearchRequest, requestId?: string): Promise<SearchHit[]> {
+    const post = this.prepareSignedPost(SEARCH_PATH, request, requestId);
+    const response = await post().catch(() => {
+      throw new BadGatewayException('Could not reach inference to search');
+    });
+    const result = await response.json().catch(() => null) as { data?: { hits?: SearchHit[] } } | null;
+    if (response.status !== 200 || !Array.isArray(result?.data?.hits)) {
+      throw new BadGatewayException('Inference returned an invalid search response');
+    }
+    return result.data.hits;
+  }
+
+  private prepareSignedPost(path: string, payload: object, requestId?: string): () => Promise<Response> {
+    const body = JSON.stringify(payload);
+    const url = new URL(path, nestConfig.inferenceBaseUrl);
+    const headers = {
+      'Content-Type': 'application/json',
+      ...signInferenceRequest('POST', url.pathname, Buffer.from(body), requestId),
+    };
+
+    return () => fetch(url, {
+      method: 'POST',
+      headers,
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(INFERENCE_TIMEOUT_MS),
+    });
   }
 }

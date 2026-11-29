@@ -7,5 +7,4 @@ export const nestConfig = {
   aiToNestHmacSecret: process.env.AI_TO_NEST_HMAC_SECRET ?? '',
   inferenceBaseUrl: process.env.INFERENCE_BASE_URL ?? 'http://localhost:8000',
   s3Bucket: process.env.S3_BUCKET ?? 'shawaf-media',
-  playbackPadMs: Number(process.env.PLAYBACK_PAD_MS ?? '2000'),
 };
