@@ -9,6 +9,8 @@ const secret = 'test-callback-secret';
 process.env.AI_TO_NEST_HMAC_SECRET = secret;
 
 const { AppModule } = require('../dist/app.module');
+const { LiveEventCallbacks } = require('../dist/alerts/live-event-callbacks');
+const { ClipCallbacks } = require('../dist/clips/clip-callbacks');
 const { ShawafExceptionFilter } = require('../dist/common/errors/shawaf-exception');
 const { HmacModule } = require('../dist/common/hmac/hmac.module');
 const { CallbackDatabase } = require('../dist/internal-callbacks/callback-database');
@@ -28,9 +30,8 @@ async function startApp(t, module) {
   await app.listen(0, '127.0.0.1');
   const origin = await app.getUrl();
 
-  return async (jobId, kind, fields, signingSecret = secret) => {
-    const path = `/internal/v1/processing-jobs/${jobId}/${kind}`;
-    const body = JSON.stringify({ job_id: jobId, sequence: 1, sent_at: new Date().toISOString(), ...fields });
+  return async (path, payload, signingSecret = secret) => {
+    const body = JSON.stringify(payload);
     const timestamp = String(Math.floor(Date.now() / 1000));
     const bodyHash = createHash('sha256').update(body).digest('hex');
     const signature = createHmac('sha256', signingSecret)
@@ -48,6 +49,15 @@ async function startApp(t, module) {
     });
     return { status: response.status, body: await response.json() };
   };
+}
+
+async function startProcessingApp(t, module) {
+  const post = await startApp(t, module);
+  return (jobId, kind, fields, signingSecret) => post(
+    `/internal/v1/processing-jobs/${jobId}/${kind}`,
+    { job_id: jobId, sequence: 1, sent_at: new Date().toISOString(), ...fields },
+    signingSecret,
+  );
 }
 
 test('signed processing callbacks apply once and roll back unsuccessful deliveries', async (t) => {
@@ -119,7 +129,7 @@ test('signed processing callbacks apply once and roll back unsuccessful deliveri
     ],
   })(TestModule);
 
-  const post = await startApp(t, TestModule);
+  const post = await startProcessingApp(t, TestModule);
   const invalid = await post(jobId, 'completed', { media_info: mediaInfo }, 'wrong-secret');
   assert.equal(invalid.status, 401);
   assert.equal(invalid.body.error.code, 'INVALID_SIGNATURE');
@@ -157,15 +167,34 @@ test('signed processing callbacks apply once and roll back unsuccessful deliveri
   assert.deepEqual(videos.get(failedJobId), { state: 'failed', media_info: null, stage: 'probe' });
 });
 
-test('the real app mounts the guarded callbacks and reports an unavailable video service', async (t) => {
+test('the real app mounts the guarded callbacks and reports unavailable downstream services', async (t) => {
   const post = await startApp(t, AppModule);
   const jobId = randomUUID();
-  const invalid = await post(jobId, 'progress', { stage: 'probe' }, 'wrong-secret');
+  const processingPath = `/internal/v1/processing-jobs/${jobId}/progress`;
+  const processing = { job_id: jobId, sequence: 1, sent_at: new Date().toISOString(), stage: 'probe' };
+  const invalid = await post(processingPath, processing, 'wrong-secret');
   assert.equal(invalid.status, 401);
   assert.equal(invalid.body.error.code, 'INVALID_SIGNATURE');
-  const unavailable = await post(jobId, 'progress', { stage: 'probe' });
-  assert.equal(unavailable.status, 503);
-  assert.equal(unavailable.body.error.code, 'PIPELINE_UNAVAILABLE');
+  const requests = [
+    [processingPath, processing],
+    ['/internal/v1/live-events', {
+      camera_id: randomUUID(),
+      organization_id: randomUUID(),
+      label: 'fight',
+      score: 0.9,
+      external_event_id: 'test-event',
+      sequence: 1,
+      sent_at: new Date().toISOString(),
+    }],
+    [`/internal/v1/clip-jobs/${jobId}/status`, {
+      clip_job_id: jobId, sequence: 1, state: 'ready', clip_ref: 'clips/test.mp4',
+    }],
+  ];
+  for (const [path, body] of requests) {
+    const unavailable = await post(path, body);
+    assert.equal(unavailable.status, 503);
+    assert.equal(unavailable.body.error.code, 'PIPELINE_UNAVAILABLE');
+  }
 });
 
 const testDatabaseUrl = process.env.SCRUM133_TEST_DATABASE_URL;
@@ -220,7 +249,7 @@ test('PostgreSQL commits one video update for two concurrent signed callbacks', 
         },
       }),
     ]);
-    const post = await startApp(t, DatabaseTestModule);
+    const post = await startProcessingApp(t, DatabaseTestModule);
     const callback = { media_info: mediaInfo, sent_at: new Date().toISOString() };
     const results = await Promise.all([
       post(jobId, 'completed', callback),
@@ -245,4 +274,98 @@ test('PostgreSQL commits one video update for two concurrent signed callbacks', 
     ]);
     await database.$disconnect();
   }
+});
+
+test('live and clip callbacks verify signatures, validate payloads and forward new deliveries once', async (t) => {
+  const orgId = randomUUID();
+  const otherOrgId = randomUUID();
+  const cameraId = randomUUID();
+  const otherCameraId = randomUUID();
+  const clipJobId = randomUUID();
+  const cameraOrganizations = new Map([[cameraId, orgId], [otherCameraId, otherOrgId]]);
+  const receipts = new Set();
+  const liveEvents = [];
+  const clipUpdates = [];
+  const tx = {
+    camera: {
+      async findUnique({ where }) {
+        const organizationId = cameraOrganizations.get(where.id);
+        return organizationId ? { organizationId } : null;
+      },
+    },
+    callbackReceipt: {
+      async createMany({ data, skipDuplicates }) {
+        assert.equal(skipDuplicates, true);
+        const key = JSON.stringify(data);
+        if (receipts.has(key)) return { count: 0 };
+        receipts.add(key);
+        return { count: 1 };
+      },
+    },
+  };
+  class MediaCallbackTestModule {}
+  Module({
+    imports: [HmacModule],
+    controllers: [InternalCallbacksController],
+    providers: [
+      InternalCallbacksService,
+      { provide: CallbackDatabase, useValue: { $transaction: (work) => work(tx) } },
+      {
+        provide: LiveEventCallbacks,
+        useValue: { async recordLiveEvent(body, transaction) {
+          assert.equal(transaction, tx);
+          liveEvents.push(body);
+        } },
+      },
+      {
+        provide: ClipCallbacks,
+        useValue: { async applyStatus(body, transaction) {
+          assert.equal(transaction, tx);
+          clipUpdates.push(body);
+        } },
+      },
+    ],
+  })(MediaCallbackTestModule);
+
+  const post = await startApp(t, MediaCallbackTestModule);
+  const livePath = '/internal/v1/live-events';
+  const clipPath = `/internal/v1/clip-jobs/${clipJobId}/status`;
+  const event = {
+    camera_id: cameraId,
+    organization_id: orgId,
+    label: 'fight',
+    score: 0.9,
+    external_event_id: 'same-event-id',
+    sequence: 1,
+    sent_at: new Date().toISOString(),
+  };
+  const ready = { clip_job_id: clipJobId, sequence: 1, state: 'ready', clip_ref: 'clips/test.mp4' };
+
+  for (const [path, body] of [[livePath, event], [clipPath, ready]]) {
+    const response = await post(path, body, 'wrong-secret');
+    assert.equal(response.status, 401);
+    assert.equal(response.body.error.code, 'INVALID_SIGNATURE');
+  }
+  assert.equal((await post(livePath, { ...event, label: 'unknown' })).status, 400);
+  assert.equal((await post(clipPath, { ...ready, clip_job_id: randomUUID() })).status, 400);
+  assert.equal((await post(clipPath, { ...ready, clip_ref: null })).status, 400);
+  assert.equal(receipts.size, 0);
+
+  const liveReplies = await Promise.all([post(livePath, event), post(livePath, event)]);
+  assert.deepEqual(liveReplies.map(({ status }) => status), [200, 200]);
+  assert.equal(liveReplies.filter(({ body }) => body.data.duplicate).length, 1);
+  assert.deepEqual(liveEvents, [event]);
+  const foreign = await post(livePath, { ...event, organization_id: otherOrgId });
+  assert.equal(foreign.status, 404);
+  assert.equal(foreign.body.error.code, 'CAMERA_NOT_FOUND');
+  const otherEvent = { ...event, camera_id: otherCameraId, organization_id: otherOrgId };
+  assert.deepEqual(await post(livePath, otherEvent), { status: 200, body: firstReceipt });
+  assert.deepEqual(liveEvents, [event, otherEvent]);
+
+  assert.deepEqual(await post(clipPath, ready), { status: 200, body: firstReceipt });
+  assert.deepEqual(await post(clipPath, ready), { status: 200, body: duplicateReceipt });
+  const failed = { ...ready, sequence: 2, state: 'failed', clip_ref: null };
+  assert.deepEqual(await post(clipPath, failed), { status: 200, body: firstReceipt });
+  assert.deepEqual(clipUpdates, [ready, failed]);
+  assert.equal(receipts.size, 4);
 });
