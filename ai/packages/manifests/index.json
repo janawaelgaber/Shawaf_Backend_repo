@@ -1,0 +1,7 @@
+{
+  "name": "index",
+  "version": "1.0.0",
+  "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "input_schema": "index.input.v1",
+  "output_schema": "index.output.v1"
+}
