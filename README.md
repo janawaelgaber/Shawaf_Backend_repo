@@ -89,11 +89,8 @@ docker compose -f deployment/docker-compose.yml up -d
 cp deployment/.env.example apps/backend/.env          # Windows: copy deployment\.env.example apps\backend\.env
 ```
 
-<<<<<<< HEAD
+
 NestJS, in its own terminal. It does not need the database just to boot.
-=======
-Copy `deployment/.env.example` to `deployment/.env` before using Prisma. NestJS does not need the database just to boot.
->>>>>>> origin/main
 
 ```bash
 cd apps/backend
