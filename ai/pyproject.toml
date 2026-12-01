@@ -8,6 +8,8 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115",
+  "pydantic>=2.6",
+  "pyyaml>=6.0",
   "uvicorn>=0.32",
   "celery[redis]>=5.4",
   "sqlalchemy>=2.0",
@@ -19,8 +21,9 @@ dependencies = [
 dev = ["pytest>=8.0"]
 
 [tool.setuptools.packages.find]
+where = [".."]
 include = ["ai*"]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
-testpaths = ["ai/tests"]
+pythonpath = [".."]
+testpaths = ["tests"]
