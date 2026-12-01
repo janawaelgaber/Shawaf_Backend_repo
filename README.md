@@ -99,10 +99,7 @@ pip install -e ".[dev]"
 uvicorn ai.api.main:app --port 8000
 ```
 
-Rokayya adds each Prisma migration with the ticket that writes that table. Ola's SCRUM-138 is the only Alembic revision, from `ai/persistence`:
+Rokayya adds each Prisma migration with the ticket that writes that table. Ola's SCRUM-138 is the only Alembic revision, from `ai/persistence`:                    
 
-```bash
-alembic -c ai/persistence/alembic.ini revision -m "SCRUM-138 analytics schema"
-```
 
 Omar does not add an Alembic revision. Phase 2 modules `src/cases` and `src/notifications` exist and are not imported.
