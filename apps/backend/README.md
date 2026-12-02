@@ -16,3 +16,39 @@ npm install
 npx prisma generate
 npm run start:dev
 ```
+## Auth (SCRUM-24)
+
+Local login, refresh sessions, logout, and `me`, under `/api/v1/auth`.
+
+| Route | Result |
+|---|---|
+| `POST /auth/login` | `200 { data }` and an httpOnly `refresh_token` cookie |
+| `POST /auth/refresh` | `200 { data }` with a new access token and a rotated cookie |
+| `POST /auth/logout` | `204`, the refresh cookie stops working |
+| `GET /auth/me` | `200 { data }` for the Bearer access token |
+
+Errors: `INVALID_CREDENTIALS`, `ACCOUNT_DISABLED`, `RATE_LIMITED`, `VALIDATION_FAILED`.
+Reusing an old refresh token revokes the whole token family.
+
+### Seed users (until SCRUM-22 is migrated)
+
+| Email | Role |
+|---|---|
+| `admin@demo.local` | `org_admin` |
+| `investigator@demo.local` | `investigator` |
+
+Password for both: `Passw0rd!dev`. `SeedAuthRepository` in `src/auth/auth.repository.ts` stands in for `app.users`, `app.memberships`, and `app.organizations`. Replace it with a Prisma implementation of `AuthRepository` when SCRUM-22 lands. The response shape does not change.
+
+### Configuration
+
+`JWT_SECRET` (see `deployment/.env.example`). Access token lifetime is 900 seconds and the refresh cookie lasts 7 days (`src/config/config.ts`).
+
+Refresh sessions are kept in memory for now, so they reset when the server restarts.
+
+## CI (SCRUM-21)
+
+`.github/workflows/backend.yml` runs on pull requests that touch `apps/backend`, `contracts`, or the workflow file: install, Prisma generate, unit test, build, and the OpenAPI drift check. The drift check runs `npm run openapi:drift` once that script exists. The Python workflow is `ai.yml` and is not part of this file.
+
+## Tests
+
+`npm test` runs the Jest suites in `src/`.
