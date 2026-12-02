@@ -145,26 +145,25 @@ On Windows PowerShell use `curl.exe` instead of `curl`.
 
 If PostgreSQL fails with `port is already allocated`, something else is using 5432. Stop that container or local PostgreSQL service and start the stack again.
 
-## Done so far
+## Work integrated so far
 
-Repository structure and local stack:
-
-| Ticket | What changed |
+| Area | Included in main |
 |---|---|
-| SCRUM-16 | Local stack in `deployment/`. `.env.example` moved to `deployment/`. MinIO image replaced by `pgsty/silo`. `minio-bucket` renamed `minio-init`. |
-| SCRUM-45, SCRUM-130 | `pyproject.toml` moved from the root into `ai/`. CI `inference` job runs from `ai/`. |
-| SCRUM-120 | `scripts/repo_tree.py` checks the layout. |
+| Platform and authentication | NestJS shell and CI, local login, refresh, logout, and session endpoints. |
+| Media and data | Prisma application models, site and camera API code, and local and MinIO storage support. |
+| Inference and deployment | Docker Compose, FastAPI health endpoints, Redis-backed Celery workers and routing, private bucket setup, automatic MinIO CORS, and signed outbox delivery. |
+| Backend integration | HMAC signing and verification, processing job client, callback receipt handling, live alert persistence, and scoped search persistence. |
+| AI contracts | Package interfaces and manifests, vocabulary and live label routes, analytics migration, search result validation, and persistence of search calls. Failed search persistence propagates to the API. |
 
-AI connection (Ola):
+### Verification
 
-| Ticket | State |
-|---|---|
-| SCRUM-20 | Manifests in `ai/packages/manifests/`. Hash is a placeholder until the vendor files are copied in. |
-| SCRUM-131 | `GET /internal/v1/vocabulary` and `GET /internal/v1/live-events/labels`, backed by `ai/registry/live_events.v1.yaml`. |
-| SCRUM-137 | `index_video`, `search`, `detect_events`. `PACKAGE_MODE=unconnected` returns no invented result. |
-| SCRUM-138 | Alembic revision for schema `analytics` (six tables). |
-| SCRUM-139 | Checkers in `ai/pipeline/validation.py`, signed `POST /internal/v1/search`, `search_calls` insert. |
-| SCRUM-51 to SCRUM-55 | Registry entries done. Fixture certification checks wait for SCRUM-140. |
-| SCRUM-140 | Not started. Needs `ai/packages/vendor/` from the AI team. |
-| SCRUM-39, SCRUM-47 to SCRUM-50 | Wait for SCRUM-140 (`PACKAGE_MODE=real`). |
-| SCRUM-101 | Phase 2. |
+The merged checkout built successfully. The integration run passed 44 Python tests, 22 NestJS and storage unit tests, and 15 Node integration tests. The database-backed Node tests used a disposable database provisioned from the Prisma schema. The Docker smoke test verified FastAPI readiness, the Redis worker, a signed vocabulary request, and the analytics migration.
+
+### Open integration work
+
+- A clean Prisma deployment still needs the prerequisite application migrations. Applying the current migration chain to an empty database stops at the alerts migration because the cameras table is missing. See SCRUM-19, SCRUM-22, and SCRUM-30.
+- Camera and search routes still need the shared authorization scope wired to real user sessions. See SCRUM-26 and SCRUM-27.
+- Full processing, clip generation, live detection, and callback retries are tracked in SCRUM-37, SCRUM-134, SCRUM-135, SCRUM-136, SCRUM-118, and SCRUM-92.
+- AI packages currently run in unconnected mode. SCRUM-140 connects the vendor implementations once the AI team delivers them.
+
+See the [deployment guide](deployment/README.md) for setup and smoke-test commands.
