@@ -27,7 +27,7 @@ docker compose ps -a
 | MinIO (`pgsty/silo` image) | Bucket `shawaf-media` on port 9000. Console on 9001. |
 | `minio-init` | Runs once, creates the bucket, then exits. This is normal. |
 
-`shawaf_local` is only the local superuser that creates the two application users. Application code does not use it. RabbitMQ is not part of this stack. NestJS and FastAPI run on the host, not in this file.
+`shawaf_local` is only the local superuser that creates the two application users. Application code does not use it. RabbitMQ is not part of this stack. FastAPI runs in Compose. Start NestJS separately from apps/backend.
 
 ## Env file
 
@@ -118,3 +118,4 @@ The CPU worker consumes `callbacks.deliver` with an outbox UUID and posts the st
 - Tested automatic CORS setup against a fresh bucket. The configured origin's preflight succeeded and an unrelated origin received HTTP 403.
 - Run the end-to-end callback and public proxy checks with NestJS once the service is available as `backend:4000` on the Compose network. Apply Ola's [SCRUM-138](https://shawaf.atlassian.net/browse/SCRUM-138) analytics migration for shared integration. Callback retry policy is tracked in [SCRUM-92](https://shawaf.atlassian.net/browse/SCRUM-92).
 - Verify the one-second readiness budget under slow dependencies and the default Compose shutdown grace period with an in-flight task.
+

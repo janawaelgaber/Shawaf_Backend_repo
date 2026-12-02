@@ -1,5 +1,6 @@
 import hmac
 import os
+import time
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -34,10 +35,12 @@ async def verify_signature(
     x_request_id: str = Header(...),
 ) -> None:
     secret = os.environ.get("NEST_TO_AI_HMAC_SECRET", "")
-    if not secret:
+    if not secret or x_shawaf_service != "backend" or not x_shawaf_timestamp.isascii() or not x_shawaf_timestamp.isdecimal():
+        raise invalid_signature()
+    if len(x_shawaf_timestamp) > 16 or abs(int(time.time()) - int(x_shawaf_timestamp)) > 300:
         raise invalid_signature()
     expected = sign(secret, x_shawaf_timestamp, request.method, request.url.path, await request.body())
-    if not hmac.compare_digest(expected, x_shawaf_signature):
+    if not hmac.compare_digest(f"v1={expected}".encode(), x_shawaf_signature.encode()):
         raise invalid_signature()
 
 
@@ -84,3 +87,4 @@ async def post_search(body: SearchRequest) -> SearchResponse:
     hits = check_search_hits(found.hits, body.authorized_video_ids, body.limit)
     await run_in_threadpool(save_search_call, body, len(hits))
     return SearchResponse(data=SearchHits(hits=hits))
+

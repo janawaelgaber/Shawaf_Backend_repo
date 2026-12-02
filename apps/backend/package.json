@@ -7,7 +7,7 @@
     "start:dev": "nest start --watch",
     "build": "nest build",
 
-    "test": "jest",
+    "test": "jest --runInBand && vitest run src/storage/storage.service.spec.ts",
     "test:hmac": "npm run build && node --test test/hmac.test.cjs",
     "test:processing-job": "npm run build && node --test test/inference-client.test.cjs",
     "test:processing-callbacks": "npm run build && node --test test/processing-callbacks.test.cjs",
@@ -18,11 +18,15 @@
     "prism:mock": "prism mock -p 4010 ../../contracts/internal-inference-api.v1.yaml"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1178.0",
+    "@aws-sdk/s3-request-presigner": "^3.1178.0",
     "@nestjs/common": "^11.1.6",
     "@nestjs/core": "^11.1.6",
     "@nestjs/jwt": "^11.0.2",
     "@nestjs/platform-express": "^11.1.6",
     "@prisma/client": "^6.16.2",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
@@ -37,13 +41,17 @@
     "json-schema-to-typescript": "^16.0.0",
     "prisma": "^6.16.2",
     "ts-jest": "^29.4.15",
+    "vitest": "^5.1.2",
     "typescript": "^5.9.2"
   },
   "jest": {
     "preset": "ts-jest",
+    "testPathIgnorePatterns": ["/node_modules/", "/storage/storage.service.spec.ts$"],
     "testEnvironment": "node",
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$"
   }
 }
+
+
 
