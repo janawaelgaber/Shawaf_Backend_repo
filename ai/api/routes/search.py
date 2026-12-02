@@ -3,7 +3,6 @@ import os
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy.exc import SQLAlchemyError
 
 from ai.contracts.api import SearchRequest, SearchResponse
 from ai.contracts.errors import ERROR_CODES, PackageError
@@ -42,23 +41,15 @@ async def verify_signature(
 
 
 def save_search_call(body: SearchRequest, hit_count: int) -> None:
-    if not os.environ.get("AI_DATABASE_URL"):
-        return
-    try:
-        session = new_session()
-        try:
-            record_search_call(
-                session,
-                body.search_id,
-                body.organization_id,
-                body.include_tentative,
-                body.limit,
-                hit_count,
-            )
-        finally:
-            session.close()
-    except SQLAlchemyError:
-        return
+    with new_session() as session:
+        record_search_call(
+            session,
+            body.search_id,
+            body.organization_id,
+            body.include_tentative,
+            body.limit,
+            hit_count,
+        )
 
 
 router = APIRouter(
