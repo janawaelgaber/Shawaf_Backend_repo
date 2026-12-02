@@ -1,8 +1,12 @@
 """FastAPI on port 8000. Omar owns the process. Ola owns search, vocabulary, and labels."""
 
 from fastapi import FastAPI
+from ai.api.routes import search, vocabulary
 
 app = FastAPI(title="SHAWAF inference")
+
+app.include_router(search.router)
+app.include_router(vocabulary.router)
 
 # Phase 1 routes, all under /internal/v1. Add the handler on the owning ticket.
 # POST /processing-jobs                         Omar, SCRUM-134

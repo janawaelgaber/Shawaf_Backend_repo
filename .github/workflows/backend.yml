@@ -5,6 +5,7 @@ on:
     paths:
       - "apps/backend/**"
       - "contracts/**"
+      - "ai/**"
       - ".github/workflows/backend.yml"
 
 jobs:
@@ -38,3 +39,15 @@ jobs:
 
       - name: OpenAPI drift check
         run: npm run openapi:drift --if-present
+  inference:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest

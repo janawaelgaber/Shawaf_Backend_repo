@@ -79,11 +79,18 @@ The processes start. The ticket handlers are still empty. Each member fills the 
 
 ## Run it locally
 
+Needs Docker, Python 3.11 or newer, and Node 22. All commands start from the repository root.
+
 ```bash
+# 1. PostgreSQL, Redis, MinIO (SCRUM-16)
 docker compose -f deployment/docker-compose.yml up -d
+
+# 2. Env file now lives in deployment/. Copy it for Prisma.
+cp deployment/.env.example apps/backend/.env          # Windows: copy deployment\.env.example apps\backend\.env
 ```
 
-Copy `deployment/.env.example` to `deployment/.env` before using Prisma. NestJS does not need the database just to boot.
+
+NestJS, in its own terminal. It does not need the database just to boot.
 
 ```bash
 cd apps/backend
@@ -92,17 +99,71 @@ npx prisma generate
 npm run start:dev
 ```
 
-From the repository root, in another terminal:
+FastAPI, in another terminal. `pyproject.toml` now lives in `ai/` (SCRUM-45, SCRUM-130).
 
 ```bash
+python -m venv .venv
+source .venv/bin/activate                             # Windows: .venv\Scripts\activate
+cd ai
 pip install -e ".[dev]"
 uvicorn ai.api.main:app --port 8000
 ```
 
-Rokayya adds each Prisma migration with the ticket that writes that table. Ola's SCRUM-138 is the only Alembic revision, from `ai/persistence`:
+Python reads `AI_DATABASE_URL` from the environment. It does not load `.env` by itself, so export it before any code that opens a database session.
+
+Rokayya adds each Prisma migration with the ticket that writes that table. Ola's SCRUM-138 is the only Alembic revision, from the repository root:
 
 ```bash
 alembic -c ai/persistence/alembic.ini revision -m "SCRUM-138 analytics schema"
 ```
 
 Omar does not add an Alembic revision. Phase 2 modules `src/cases` and `src/notifications` exist and are not imported.
+
+## Check that everything works
+
+```bash
+# Containers: postgres, redis, minio running. minio-init exits after it creates the bucket.
+docker compose -f deployment/docker-compose.yml ps
+docker compose -f deployment/docker-compose.yml logs minio-init      # ends with "Bucket created successfully"
+
+# Schemas app and analytics exist
+docker compose -f deployment/docker-compose.yml exec postgres psql -U shawaf_local -d shawaf -c "\dn"
+
+# Python tests, from ai/
+cd ai && pytest
+
+# Repository layout, from the root
+python scripts/repo_tree.py
+
+# Servers. A 404 JSON from NestJS on /api/v1 means it is up.
+curl http://localhost:8000/docs
+curl http://localhost:4000/api/v1
+```
+
+On Windows PowerShell use `curl.exe` instead of `curl`.
+
+If PostgreSQL fails with `port is already allocated`, something else is using 5432. Stop that container or local PostgreSQL service and start the stack again.
+
+## Done so far
+
+Repository structure and local stack:
+
+| Ticket | What changed |
+|---|---|
+| SCRUM-16 | Local stack in `deployment/`. `.env.example` moved to `deployment/`. MinIO image replaced by `pgsty/silo`. `minio-bucket` renamed `minio-init`. |
+| SCRUM-45, SCRUM-130 | `pyproject.toml` moved from the root into `ai/`. CI `inference` job runs from `ai/`. |
+| SCRUM-120 | `scripts/repo_tree.py` checks the layout. |
+
+AI connection (Ola):
+
+| Ticket | State |
+|---|---|
+| SCRUM-20 | Manifests in `ai/packages/manifests/`. Hash is a placeholder until the vendor files are copied in. |
+| SCRUM-131 | `GET /internal/v1/vocabulary` and `GET /internal/v1/live-events/labels`, backed by `ai/registry/live_events.v1.yaml`. |
+| SCRUM-137 | `index_video`, `search`, `detect_events`. `PACKAGE_MODE=unconnected` returns no invented result. |
+| SCRUM-138 | Alembic revision for schema `analytics` (six tables). |
+| SCRUM-139 | Checkers in `ai/pipeline/validation.py`, signed `POST /internal/v1/search`, `search_calls` insert. |
+| SCRUM-51 to SCRUM-55 | Registry entries done. Fixture certification checks wait for SCRUM-140. |
+| SCRUM-140 | Not started. Needs `ai/packages/vendor/` from the AI team. |
+| SCRUM-39, SCRUM-47 to SCRUM-50 | Wait for SCRUM-140 (`PACKAGE_MODE=real`). |
+| SCRUM-101 | Phase 2. |
