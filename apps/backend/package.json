@@ -6,33 +6,52 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "build": "nest build",
+
+    "test": "jest --runInBand && vitest run src/storage/storage.service.spec.ts",
+    "test:hmac": "npm run build && node --test test/hmac.test.cjs",
+    "test:processing-job": "npm run build && node --test test/inference-client.test.cjs",
+    "test:processing-callbacks": "npm run build && node --test test/processing-callbacks.test.cjs",
     "prisma:generate": "prisma generate",
-    "test": "jest"
+
+    "contracts:generate": "json2ts -i ../../contracts/processing-job.schema.json -o src/inference-client/generated/processing-job.d.ts --unreachableDefinitions && json2ts -i ../../contracts/auth.schema.json -o src/inference-client/generated/auth.d.ts --unreachableDefinitions && json2ts -i ../../contracts/search.schema.json -o src/inference-client/generated/search.d.ts --unreachableDefinitions && json2ts -i ../../contracts/callbacks.schema.json -o src/inference-client/generated/callbacks.d.ts --unreachableDefinitions && json2ts -i ../../contracts/live-event.schema.json -o src/inference-client/generated/live-event.d.ts --unreachableDefinitions",
+
+    "prism:mock": "prism mock -p 4010 ../../contracts/internal-inference-api.v1.yaml"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1178.0",
+    "@aws-sdk/s3-request-presigner": "^3.1178.0",
     "@nestjs/common": "^11.1.6",
     "@nestjs/core": "^11.1.6",
     "@nestjs/jwt": "^11.0.2",
     "@nestjs/platform-express": "^11.1.6",
     "@prisma/client": "^6.16.2",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.10",
-    "@nestjs/testing": "^11.2.11",
+    "@nestjs/testing": "^11.2.12",
+    "@stoplight/prism-cli": "^5.16.0",
     "@types/express": "^5.0.3",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.18.6",
     "jest": "^30.5.2",
+    "json-schema-to-typescript": "^16.0.0",
     "prisma": "^6.16.2",
     "ts-jest": "^29.4.15",
+    "vitest": "^5.1.2",
     "typescript": "^5.9.2"
   },
   "jest": {
     "preset": "ts-jest",
+    "testPathIgnorePatterns": ["/node_modules/", "/storage/storage.service.spec.ts$"],
     "testEnvironment": "node",
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$"
   }
 }
+
+
+

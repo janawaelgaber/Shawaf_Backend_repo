@@ -5,6 +5,7 @@ on:
     paths:
       - "apps/backend/**"
       - "contracts/**"
+      - "ai/**"
       - ".github/workflows/backend.yml"
 
 jobs:
@@ -25,8 +26,28 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Prisma generate
+        run: npx prisma generate
+        env:
+          DATABASE_URL: postgresql://shawaf_app:shawaf_app@localhost:5432/shawaf?schema=app
+
       - name: Unit test
         run: npm test
 
+      - name: Build
+        run: npm run build
+
       - name: OpenAPI drift check
         run: npm run openapi:drift --if-present
+  inference:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest

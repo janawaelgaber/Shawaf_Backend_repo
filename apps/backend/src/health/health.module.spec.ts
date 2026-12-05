@@ -10,4 +10,4 @@ describe('HealthModule', () => {
 
     expect(moduleRef.get(HealthModule)).toBeDefined();
   });
-}); 
+});
