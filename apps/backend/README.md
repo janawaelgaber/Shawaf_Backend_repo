@@ -52,3 +52,13 @@ Refresh sessions are kept in memory for now, so they reset when the server resta
 ## Tests
 
 `npm test` runs the Jest suites in `src/`.
+
+## Roles and permissions (SCRUM-26)
+
+`src/common/auth/permissions.ts` maps a role to its permissions. `org_admin`: `cameras.manage`, `invitations.create`, `videos.upload`, `search.run`. `investigator`: `search.run`, `videos.play`. `auditor` and `platform_admin` are defined for Phase 2 and have none yet.
+
+Protect a route with `@UseGuards(AccessTokenGuard, PermissionsGuard)` and `@RequirePermission(...)`. A missing permission returns 403. A foreign id still returns 404 from the scope check.
+
+## Camera scope (SCRUM-27)
+
+`CameraScopeService.resolveCameraIds(session)` returns `{ organization_id, camera_ids }`. `org_admin` gets every camera in the organization. `investigator` gets the granted cameras that belong to the organization. It reads on every call, so a grant change applies on the next request. `SeedCameraScopeRepository` stands in for `app.cameras` and `app.camera_grants`; replace it with a Prisma implementation of `CameraScopeRepository` when those tables are migrated.
