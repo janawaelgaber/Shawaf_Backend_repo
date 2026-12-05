@@ -7,4 +7,7 @@ export const nestConfig = {
   aiToNestHmacSecret: process.env.AI_TO_NEST_HMAC_SECRET ?? '',
   s3Bucket: process.env.S3_BUCKET ?? 'shawaf-media',
   playbackPadMs: Number(process.env.PLAYBACK_PAD_MS ?? '2000'),
+  jwtSecret: process.env.JWT_SECRET ?? 'dev-only-change-me',
+  accessTokenTtlSeconds: 900,
+  refreshTokenTtlSeconds: 60 * 60 * 24 * 7,
 };
