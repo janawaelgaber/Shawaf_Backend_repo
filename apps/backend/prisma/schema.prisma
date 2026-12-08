@@ -154,8 +154,26 @@ model SearchResult {
   rank            Int
   search          SearchQuery @relation(fields: [searchId], references: [searchId])
   video           Video       @relation(fields: [videoId], references: [id])
+  clipJob         ClipJob?
 
   @@map("search_results")
+  @@schema("app")
+}
+
+// SCRUM-82. The NestJS clip_ref copy: a private layout, one clip per search result.
+// state: pending_dispatch | queued | ready | failed
+// No processing_run_id. No playback pad: the interval is the SearchResult's.
+model ClipJob {
+  clipJobId      String       @id @map("clip_job_id") @db.Uuid
+  resultId       String       @unique @map("result_id") @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  state          String
+  clipRef        String?      @map("clip_ref")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  result         SearchResult @relation(fields: [resultId], references: [resultId])
+
+  @@map("clip_jobs")
   @@schema("app")
 }
 

@@ -7,6 +7,7 @@ import type { InternalSearchRequest, SearchHit } from './generated/search';
 
 const PROCESSING_JOB_PATH = '/internal/v1/processing-jobs';
 const SEARCH_PATH = '/internal/v1/search';
+const CLIP_JOB_PATH = '/internal/v1/clip-jobs';
 const MAX_PROCESSING_JOB_RETRIES = 3;
 const INFERENCE_TIMEOUT_MS = 5_000;
 
@@ -33,6 +34,22 @@ export interface ProcessingJobAccepted {
     accepted_at: string;
   };
 }
+
+/** contracts/internal-inference-api.v1.yaml ClipJobRequest. No processing_run_id. */
+export interface ClipJobRequest {
+  clip_job_id: string;
+  organization_id: string;
+  result_id: string;
+  video_id: string;
+  media_ref: string;
+  playback_start_ms: number;
+  playback_end_ms: number;
+  encoding_profile: 'h264_720p';
+}
+
+export type ClipJobReceipt =
+  | { clip_job_id: string; state: 'queued' }
+  | { clip_job_id: string; state: 'ready'; clip_ref: string };
 
 @Injectable()
 export class InferenceClient {
@@ -97,6 +114,54 @@ export class InferenceClient {
       }
       throw new BadGatewayException('Inference returned an unexpected processing job response');
     }
+  }
+
+  /** SCRUM-82. 202 is queued with no clip_ref; 200 is an existing ready clip. */
+  async submitClipJob(job: ClipJobRequest, requestId?: string): Promise<ClipJobReceipt> {
+    // Explicit field list: nothing else (e.g. processing_run_id) can reach the wire.
+    const payload: ClipJobRequest = {
+      clip_job_id: job.clip_job_id,
+      organization_id: job.organization_id,
+      result_id: job.result_id,
+      video_id: job.video_id,
+      media_ref: job.media_ref,
+      playback_start_ms: job.playback_start_ms,
+      playback_end_ms: job.playback_end_ms,
+      encoding_profile: 'h264_720p',
+    };
+    const post = this.prepareSignedPost(CLIP_JOB_PATH, payload, requestId);
+    const response = await post().catch(() => {
+      throw new ShawafException(ErrorCode.INFERENCE_UNAVAILABLE, 'Could not reach inference to submit clip job');
+    });
+    const result = await response.json().catch(() => null) as {
+      data?: { clip_job_id?: unknown; state?: unknown; clip_ref?: unknown };
+    } | null;
+    const data = result?.data;
+
+    switch (response.status) {
+      case 202:
+        if (data?.clip_job_id === payload.clip_job_id && data.state === 'queued') {
+          return { clip_job_id: payload.clip_job_id, state: 'queued' };
+        }
+        break;
+      case 200:
+        if (
+          data?.clip_job_id === payload.clip_job_id &&
+          data.state === 'ready' &&
+          typeof data.clip_ref === 'string' &&
+          data.clip_ref.trim()
+        ) {
+          return { clip_job_id: payload.clip_job_id, state: 'ready', clip_ref: data.clip_ref };
+        }
+        break;
+      case 400:
+        throw new ShawafException(ErrorCode.VALIDATION_FAILED, 'Inference rejected the clip interval');
+      case 401:
+        throw new ShawafException(ErrorCode.INVALID_SIGNATURE, 'Inference rejected the clip job signature');
+      case 503:
+        throw new ShawafException(ErrorCode.INFERENCE_UNAVAILABLE, 'Inference clip service is unavailable');
+    }
+    throw new BadGatewayException('Inference returned an unexpected clip job response');
   }
 
   async search(request: InternalSearchRequest, requestId?: string): Promise<SearchHit[]> {
