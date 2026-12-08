@@ -7,7 +7,7 @@
     "start:dev": "nest start --watch",
     "build": "nest build",
 
-    "test": "jest --runInBand --testPathIgnorePatterns=\"src/(videos/(uploads|video-processing-callbacks|search-scope|playback)[.]service|clips/clips[.]service|processing/processing[.]service|storage/storage[.]service)[.]spec[.]ts\" && vitest run src/videos/uploads.service.spec.ts src/processing/processing.service.spec.ts src/storage/storage.service.spec.ts src/videos/video-processing-callbacks.service.spec.ts src/videos/search-scope.service.spec.ts src/videos/playback.service.spec.ts src/clips/clips.service.spec.ts",
+    "test": "jest --runInBand --testPathIgnorePatterns=\"src/(videos/(uploads|video-processing-callbacks|search-scope|playback)[.]service|clips/clips[.]service|cameras/cameras[.]service|processing/processing[.]service|storage/storage[.]service)[.]spec[.]ts\" && vitest run src/videos/uploads.service.spec.ts src/processing/processing.service.spec.ts src/storage/storage.service.spec.ts src/videos/video-processing-callbacks.service.spec.ts src/videos/search-scope.service.spec.ts src/videos/playback.service.spec.ts src/clips/clips.service.spec.ts src/cameras/cameras.service.spec.ts",
     "test:hmac": "npm run build && node --test test/hmac.test.cjs",
     "test:processing-job": "npm run build && node --test test/inference-client.test.cjs",
     "test:processing-callbacks": "npm run build && node --test test/processing-callbacks.test.cjs",

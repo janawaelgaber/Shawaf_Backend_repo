@@ -1,23 +1,12 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ShawafException, ErrorCode } from '../common/errors/shawaf-exception';
 import {
+  StreamMode,
   UpsertStreamDto,
   UpsertDetectionRulesDto,
 } from './dto/stream.dto';
-
-const ALLOWED_LABELS = [
-  'fight',
-  'fall',
-  'running',
-  'crowd_formation',
-  'fire',
-];
 
 @Injectable()
 export class CamerasService {
@@ -117,49 +106,67 @@ export class CamerasService {
     if (!camera) throw new NotFoundException('Camera not found');
   }
 
-  private streamResponse(stream: {
-    cameraId: string;
-    mode: string;
-    rtspUrl: string | null;
-    configVersion: number;
-    monitoring: string;
-    rules: Prisma.JsonValue;
-  }) {
+  // ---------------------------------------------------------------------------
+  // SCRUM-119. The stream object below is exactly what Omar's SCRUM-86 reads and
+  // what Labib's PUT /internal/v1/live-streams/{cameraId} forwards. No frames go
+  // on Redis here and no ingress program is started; the browser live view is Phase 2.
+  // ---------------------------------------------------------------------------
+
+  private streamResponse(stream: StreamRow): LiveStream {
     return {
       camera_id: stream.cameraId,
-      mode: stream.mode,
+      mode: stream.mode as StreamMode,
       rtsp_url: stream.rtspUrl,
       config_version: stream.configVersion,
-      monitoring: stream.monitoring,
-      rules: stream.rules,
+      monitoring: stream.monitoring as 'on' | 'off',
+      rules: toRules(stream.rules),
     };
+  }
+
+  /**
+   * Rules and monitoring may be saved before PUT /stream: the row is created with
+   * rtsp_url null (the SCRUM-86 fixture case). Concurrent creates are safe: skipDuplicates.
+   */
+  private async ensureStream(cameraId: string): Promise<void> {
+    await this.prisma.cameraStream.createMany({
+      data: { cameraId, mode: 'rtsp_pull', rtspUrl: null },
+      skipDuplicates: true,
+    });
   }
 
   async upsertStream(
     organizationId: string,
     cameraId: string,
     dto: UpsertStreamDto,
-  ) {
-    await this.ensureCamera(organizationId, cameraId);
+  ): Promise<LiveStream> {
+    const rtspUrl = dto.rtsp_url ?? null;
 
-    if (!dto.rtsp_url.startsWith('rtsp://') &&
-        !dto.rtsp_url.startsWith('rtsps://')) {
+    if (dto.mode === 'push' && rtspUrl !== null) {
+      throw new ShawafException(
+        ErrorCode.VALIDATION_FAILED,
+        'rtsp_url must be null when mode is push',
+      );
+    }
+
+    if (
+      rtspUrl !== null &&
+      !rtspUrl.startsWith('rtsp://') &&
+      !rtspUrl.startsWith('rtsps://')
+    ) {
       throw new ShawafException(
         ErrorCode.VALIDATION_FAILED,
         'rtsp_url must use rtsp:// or rtsps://',
       );
     }
 
-    const stream = await this.prisma.cameraStream.upsert({
+    await this.ensureCamera(organizationId, cameraId);
+    await this.ensureStream(cameraId);
+
+    const stream = await this.prisma.cameraStream.update({
       where: { cameraId },
-      create: {
-        cameraId,
+      data: {
         mode: dto.mode,
-        rtspUrl: dto.rtsp_url,
-      },
-      update: {
-        mode: dto.mode,
-        rtspUrl: dto.rtsp_url,
+        rtspUrl,
         configVersion: { increment: 1 },
       },
     });
@@ -171,28 +178,38 @@ export class CamerasService {
     organizationId: string,
     cameraId: string,
     dto: UpsertDetectionRulesDto,
-  ) {
-    await this.ensureCamera(organizationId, cameraId);
-
-    for (const rule of dto.rules) {
-      if (!ALLOWED_LABELS.includes(rule.label)) {
+  ): Promise<LiveStream> {
+    const seen = new Set<string>();
+    const rules: DetectionRule[] = dto.rules.map((rule) => {
+      if (!isLiveLabel(rule.label)) {
         throw new ShawafException(
           ErrorCode.LIVE_EVENT_LABEL_UNKNOWN,
           `Unknown live event label: ${rule.label}`,
         );
       }
-    }
-
-    const existing = await this.prisma.cameraStream.findUnique({
-      where: { cameraId },
+      if (seen.has(rule.label)) {
+        throw new ShawafException(
+          ErrorCode.VALIDATION_FAILED,
+          `Duplicate detection rule label: ${rule.label}`,
+        );
+      }
+      seen.add(rule.label);
+      // Exactly the four SCRUM-86 fields, nothing else is stored.
+      return {
+        label: rule.label,
+        min_score: rule.min_score,
+        min_duration_ms: rule.min_duration_ms,
+        cooldown_s: rule.cooldown_s,
+      };
     });
 
-    if (!existing) throw new NotFoundException('Stream not configured');
+    await this.ensureCamera(organizationId, cameraId);
+    await this.ensureStream(cameraId);
 
     const stream = await this.prisma.cameraStream.update({
       where: { cameraId },
       data: {
-        rules: dto.rules as unknown as Prisma.InputJsonValue,
+        rules: rules as unknown as Prisma.InputJsonValue,
         configVersion: { increment: 1 },
       },
     });
@@ -200,24 +217,74 @@ export class CamerasService {
     return this.streamResponse(stream);
   }
 
+  /**
+   * Idempotent: start twice stays on, keeps one row, and does not bump config_version.
+   * A real on/off change bumps config_version so a stale sync to inference cannot undo it.
+   */
   async setMonitoring(
     organizationId: string,
     cameraId: string,
     monitoring: 'on' | 'off',
-  ) {
+  ): Promise<LiveStream> {
     await this.ensureCamera(organizationId, cameraId);
+    await this.ensureStream(cameraId);
 
-    const existing = await this.prisma.cameraStream.findUnique({
-      where: { cameraId },
+    await this.prisma.cameraStream.updateMany({
+      where: { cameraId, monitoring: { not: monitoring } },
+      data: { monitoring, configVersion: { increment: 1 } },
     });
 
-    if (!existing) throw new NotFoundException('Stream not configured');
-
-    const stream = await this.prisma.cameraStream.update({
+    const stream = await this.prisma.cameraStream.findUniqueOrThrow({
       where: { cameraId },
-      data: { monitoring },
     });
 
     return this.streamResponse(stream);
   }
+}
+
+export const LIVE_LABELS = ['fight', 'fall', 'running', 'crowd_formation', 'fire'] as const;
+export type LiveLabel = (typeof LIVE_LABELS)[number];
+
+export interface DetectionRule {
+  label: LiveLabel;
+  min_score: number;
+  min_duration_ms: number;
+  cooldown_s: number;
+}
+
+/** SCRUM-119 output, read by SCRUM-86 and contracts LiveStream. */
+export interface LiveStream {
+  camera_id: string;
+  mode: StreamMode;
+  rtsp_url: string | null;
+  config_version: number;
+  monitoring: 'on' | 'off';
+  rules: DetectionRule[];
+}
+
+interface StreamRow {
+  cameraId: string;
+  mode: string;
+  rtspUrl: string | null;
+  configVersion: number;
+  monitoring: string;
+  rules: Prisma.JsonValue;
+}
+
+function isLiveLabel(label: string): label is LiveLabel {
+  return (LIVE_LABELS as readonly string[]).includes(label);
+}
+
+function toRules(value: Prisma.JsonValue): DetectionRule[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const rule = item as Partial<Record<keyof DetectionRule, unknown>> | null;
+    if (!rule || typeof rule.label !== 'string' || !isLiveLabel(rule.label)) return [];
+    return [{
+      label: rule.label,
+      min_score: Number(rule.min_score),
+      min_duration_ms: Number(rule.min_duration_ms),
+      cooldown_s: Number(rule.cooldown_s),
+    }];
+  });
 }
