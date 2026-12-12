@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
+import { InferenceClient } from './inference.client';
 
-/** Labib. SCRUM-132. Signs with NEST_TO_AI_HMAC_SECRET. Retries 503 PIPELINE_UNAVAILABLE up to 3 times. Does not retry 409 JOB_CONFLICT. */
-@Module({})
+@Module({
+  providers: [InferenceClient],
+  exports: [InferenceClient],
+})
 export class InferenceClientModule {}

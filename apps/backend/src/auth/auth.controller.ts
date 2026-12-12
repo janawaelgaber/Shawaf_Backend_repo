@@ -47,6 +47,6 @@ export class AuthController {
   @Get('me')
   @UseGuards(AccessTokenGuard)
   async me(@Req() req: AuthedRequest) {
-    return { data: await this.auth.me(req.authSession!) };
+    return { data: await this.auth.me(req.user!) };
   }
 }

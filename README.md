@@ -75,15 +75,23 @@ scripts/          repo_tree.py checks this layout (SCRUM-120).
 
 `apps/api`, `apps/ml-api`, and `apps/worker` must not exist. Check the layout with `python scripts/repo_tree.py`.
 
-The processes start. The ticket handlers are still empty. Each member fills the module named on their ticket. Do not add a column, route, or error code the ticket does not name.
+Each member fills the module named on their ticket. See the [deployment README](deployment/README.md) for Omar's completed implementation, local checks, and pending integration.
 
 ## Run it locally
 
-```bash
-docker compose -f deployment/docker-compose.yml up -d
-```
+Needs Docker, Python 3.11 or newer, and Node 22. All commands start from the repository root.
 
-Copy `deployment/.env.example` to `deployment/.env` before using Prisma. NestJS does not need the database just to boot.
+```bash
+# 1. PostgreSQL, Redis, MinIO (SCRUM-16)
+docker compose -f deployment/docker-compose.yml up -d
+
+# 2. Env file now lives in deployment/. Copy it for Prisma.
+cp deployment/.env.example apps/backend/.env          # Windows: copy deployment\.env.example apps\backend\.env
+```
+Follow the [local deployment instructions](deployment/README.md#start-the-stack) to set up Compose and start the stack.
+
+
+NestJS, in its own terminal. It does not need the database just to boot.
 
 ```bash
 cd apps/backend
@@ -92,17 +100,70 @@ npx prisma generate
 npm run start:dev
 ```
 
-From the repository root, in another terminal:
+FastAPI, in another terminal. `pyproject.toml` now lives in `ai/` (SCRUM-45, SCRUM-130).
 
 ```bash
+python -m venv .venv
+source .venv/bin/activate                             # Windows: .venv\Scripts\activate
+cd ai
 pip install -e ".[dev]"
 uvicorn ai.api.main:app --port 8000
 ```
 
-Rokayya adds each Prisma migration with the ticket that writes that table. Ola's SCRUM-138 is the only Alembic revision, from `ai/persistence`:
+Python reads `AI_DATABASE_URL` from the environment. It does not load `.env` by itself, so export it before any code that opens a database session.
+
+Rokayya adds each Prisma migration with the ticket that writes that table. Ola's SCRUM-138 is the only Alembic revision, from the repository root:
 
 ```bash
 alembic -c ai/persistence/alembic.ini revision -m "SCRUM-138 analytics schema"
 ```
 
 Omar does not add an Alembic revision. Phase 2 modules `src/cases` and `src/notifications` exist and are not imported.
+
+## Check that everything works
+
+```bash
+# Containers: postgres, redis, minio running. minio-init exits after it creates the bucket.
+docker compose -f deployment/docker-compose.yml ps
+docker compose -f deployment/docker-compose.yml logs minio-init      # ends with "Bucket created successfully"
+
+# Schemas app and analytics exist
+docker compose -f deployment/docker-compose.yml exec postgres psql -U shawaf_local -d shawaf -c "\dn"
+
+# Python tests, from ai/
+cd ai && pytest
+
+# Repository layout, from the root
+python scripts/repo_tree.py
+
+# Servers. A 404 JSON from NestJS on /api/v1 means it is up.
+curl http://localhost:8000/docs
+curl http://localhost:4000/api/v1
+```
+
+On Windows PowerShell use `curl.exe` instead of `curl`.
+
+If PostgreSQL fails with `port is already allocated`, something else is using 5432. Stop that container or local PostgreSQL service and start the stack again.
+
+## Work integrated so far
+
+| Area | Included in main |
+|---|---|
+| Platform and authentication | NestJS shell and CI, local login, refresh, logout, and session endpoints. |
+| Media and data | Prisma application models, site and camera API code, and local and MinIO storage support. |
+| Inference and deployment | Docker Compose, FastAPI health endpoints, Redis-backed Celery workers and routing, private bucket setup, automatic MinIO CORS, and signed outbox delivery. |
+| Backend integration | HMAC signing and verification, processing job client, callback receipt handling, live alert persistence, and scoped search persistence. |
+| AI contracts | Package interfaces and manifests, vocabulary and live label routes, analytics migration, search result validation, and persistence of search calls. Failed search persistence propagates to the API. |
+
+### Verification
+
+The merged checkout built successfully. The integration run passed 44 Python tests, 22 NestJS and storage unit tests, and 15 Node integration tests. The database-backed Node tests used a disposable database provisioned from the Prisma schema. The Docker smoke test verified FastAPI readiness, the Redis worker, a signed vocabulary request, and the analytics migration.
+
+### Open integration work
+
+- A clean Prisma deployment still needs the prerequisite application migrations. Applying the current migration chain to an empty database stops at the alerts migration because the cameras table is missing. See SCRUM-19, SCRUM-22, and SCRUM-30.
+- Camera and search routes still need the shared authorization scope wired to real user sessions. See SCRUM-26 and SCRUM-27.
+- Full processing, clip generation, live detection, and callback retries are tracked in SCRUM-37, SCRUM-134, SCRUM-135, SCRUM-136, SCRUM-118, and SCRUM-92.
+- AI packages currently run in unconnected mode. SCRUM-140 connects the vendor implementations once the AI team delivers them.
+
+See the [deployment guide](deployment/README.md) for setup and smoke-test commands.

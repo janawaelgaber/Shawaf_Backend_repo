@@ -24,6 +24,10 @@ import { RefreshSessionStore } from './refresh-session.store';
     { provide: AUTH_REPOSITORY, useClass: SeedAuthRepository },
     { provide: CAMERA_SCOPE_REPOSITORY, useClass: SeedCameraScopeRepository },
   ],
+<<<<<<< HEAD
   exports: [AccessTokenGuard, PermissionsGuard, CameraScopeService, AuthService, AUTH_REPOSITORY, JwtModule],
+=======
+  exports: [AccessTokenGuard, PermissionsGuard, CameraScopeService, JwtModule],
+>>>>>>> a896342709b84c70cabb0a268cd99e2af76ddf94
 })
 export class AuthModule {}

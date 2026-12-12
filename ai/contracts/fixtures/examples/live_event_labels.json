@@ -1,0 +1,7 @@
+{"data": {"labels": [
+  {"name": "fight", "min_score": 0.70, "min_duration_ms": 1000, "cooldown_s": 60},
+  {"name": "fall", "min_score": 0.65, "min_duration_ms": 500, "cooldown_s": 60},
+  {"name": "running", "min_score": 0.70, "min_duration_ms": 1000, "cooldown_s": 30},
+  {"name": "crowd_formation", "min_score": 0.60, "min_duration_ms": 3000, "cooldown_s": 120},
+  {"name": "fire", "min_score": 0.60, "min_duration_ms": 1000, "cooldown_s": 300}
+]}}

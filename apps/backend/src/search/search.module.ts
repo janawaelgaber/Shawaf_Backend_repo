@@ -1,5 +1,13 @@
 import { Module } from '@nestjs/common';
+import { InferenceClientModule } from '../inference-client/inference-client.module';
+import { CallbackDatabaseModule } from '../internal-callbacks/callback-database.module';
+import { SearchController } from './search.controller';
+import { SearchScopeService } from './search-scope.service';
+import { SearchService } from './search.service';
 
-/** Labib. SCRUM-69 and SCRUM-77. Public results have no search_id and no score. PLAYBACK_PAD_MS is 2000 on SCRUM-69 only. */
-@Module({})
+@Module({
+  imports: [CallbackDatabaseModule, InferenceClientModule],
+  controllers: [SearchController],
+  providers: [SearchScopeService, SearchService],
+})
 export class SearchModule {}

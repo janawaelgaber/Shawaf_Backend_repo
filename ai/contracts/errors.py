@@ -12,4 +12,19 @@ ERROR_CODES = {
     "PIPELINE_UNAVAILABLE": 503,
     "VALIDATION_FAILED": 400,
     "LIVE_STREAM_CONFLICT": 409,
+    "MODELS_NOT_CONNECTED": 503,
 }
+
+
+class PackageError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+    @property
+    def http_status(self) -> int:
+        return ERROR_CODES[self.code]
+
+    def body(self) -> dict:
+        return {"code": self.code, "message": self.message}
