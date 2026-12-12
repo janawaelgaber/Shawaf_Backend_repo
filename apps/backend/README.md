@@ -1,4 +1,4 @@
-# apps/backend
+﻿# apps/backend
 
 NestJS on port 4000. Public prefix `/api/v1`. Callbacks stay on `/internal/v1`.
 
@@ -62,7 +62,6 @@ Protect a route with `@UseGuards(AccessTokenGuard, PermissionsGuard)` and `@Requ
 ## Camera scope (SCRUM-27)
 
 `CameraScopeService.resolveCameraIds(session)` returns `{ organization_id, camera_ids }`. `org_admin` gets every camera in the organization. `investigator` gets the granted cameras that belong to the organization. It reads on every call, so a grant change applies on the next request. `SeedCameraScopeRepository` stands in for `app.cameras` and `app.camera_grants`; replace it with a Prisma implementation of `CameraScopeRepository` when those tables are migrated.
-<<<<<<< HEAD
 
 ## Invitations (SCRUM-116)
 
@@ -75,5 +74,3 @@ No email is sent yet. `InvitationNotifier` receives the plain token and the stan
 ## Isolation test (SCRUM-29)
 
 `test/isolation.spec.ts` uses two seed organizations. A foreign camera id returns 404 on a camera route and in `resolveSearchScope`; the caller's own camera is allowed for `org_admin`. The camera route in the test is a stub that applies the `CameraScopeService` rule. Point the test at the real camera route once it uses `AccessTokenGuard` and the scope. It needs no Redis, broker, or vector store.
-=======
->>>>>>> a896342709b84c70cabb0a268cd99e2af76ddf94

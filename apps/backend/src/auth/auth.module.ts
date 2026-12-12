@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+﻿import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { CAMERA_SCOPE_REPOSITORY, SeedCameraScopeRepository } from '../common/auth/camera-scope.repository';
 import { CameraScopeService } from '../common/auth/camera-scope.service';
@@ -24,10 +24,6 @@ import { RefreshSessionStore } from './refresh-session.store';
     { provide: AUTH_REPOSITORY, useClass: SeedAuthRepository },
     { provide: CAMERA_SCOPE_REPOSITORY, useClass: SeedCameraScopeRepository },
   ],
-<<<<<<< HEAD
   exports: [AccessTokenGuard, PermissionsGuard, CameraScopeService, AuthService, AUTH_REPOSITORY, JwtModule],
-=======
-  exports: [AccessTokenGuard, PermissionsGuard, CameraScopeService, JwtModule],
->>>>>>> a896342709b84c70cabb0a268cd99e2af76ddf94
 })
 export class AuthModule {}
