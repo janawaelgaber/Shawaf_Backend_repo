@@ -35,9 +35,15 @@ export class AuthService {
       throw new ShawafException(ErrorCode.ACCOUNT_DISABLED, 'This account is disabled.');
     }
 
-    const data = await this.buildLoginData(user.id);
+    const session = await this.issueSession(user.id);
     this.limiter.reset(key);
-    return { data, refreshToken: this.sessions.start(user.id) };
+    return session;
+  }
+
+  /** Login `data` and a new refresh session for a user that is already verified. */
+  async issueSession(userId: string): Promise<{ data: LoginData; refreshToken: string }> {
+    const data = await this.buildLoginData(userId);
+    return { data, refreshToken: this.sessions.start(userId) };
   }
 
   async refresh(token: string | undefined): Promise<{ data: LoginData; refreshToken: string }> {
