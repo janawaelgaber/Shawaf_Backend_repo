@@ -1,4 +1,4 @@
-# apps/backend
+﻿# apps/backend
 
 NestJS on port 4000. Public prefix `/api/v1`. Callbacks stay on `/internal/v1`.
 
@@ -52,3 +52,25 @@ Refresh sessions are kept in memory for now, so they reset when the server resta
 ## Tests
 
 `npm test` runs the Jest suites in `src/`.
+
+## Roles and permissions (SCRUM-26)
+
+`src/common/auth/permissions.ts` maps a role to its permissions. `org_admin`: `cameras.manage`, `invitations.create`, `videos.upload`, `search.run`. `investigator`: `search.run`, `videos.play`. `auditor` and `platform_admin` are defined for Phase 2 and have none yet.
+
+Protect a route with `@UseGuards(AccessTokenGuard, PermissionsGuard)` and `@RequirePermission(...)`. A missing permission returns 403. A foreign id still returns 404 from the scope check.
+
+## Camera scope (SCRUM-27)
+
+`CameraScopeService.resolveCameraIds(session)` returns `{ organization_id, camera_ids }`. `org_admin` gets every camera in the organization. `investigator` gets the granted cameras that belong to the organization. It reads on every call, so a grant change applies on the next request. `SeedCameraScopeRepository` stands in for `app.cameras` and `app.camera_grants`; replace it with a Prisma implementation of `CameraScopeRepository` when those tables are migrated.
+
+## Invitations (SCRUM-116)
+
+`src/organizations/`. Routes under `/api/v1`: `POST|GET /organizations/{organizationId}/invitations`, `POST .../{invitationId}/revoke`, `POST .../{invitationId}/resend`, and `POST /auth/invitations/accept`. The four organization routes need the `invitations.create` permission (`org_admin`). An individual organization gets 403 `INVITE_NOT_ALLOWED`. The token is stored as a SHA-256 hash and expires after 7 days. It works once. The member cap is fixed (`MEMBER_CAP`); plan limits are SCRUM-113.
+
+No email is sent yet. `InvitationNotifier` receives the plain token and the stand-in does nothing, so the token is never returned by the API. Invitations are kept in memory (`InMemoryInvitationRepository`); replace it with a table behind the same methods.
+
+`OrganizationsService.removeMember` refuses to remove the last `org_admin`. No route calls it yet.
+
+## Isolation test (SCRUM-29)
+
+`test/isolation.spec.ts` uses two seed organizations. A foreign camera id returns 404 on a camera route and in `resolveSearchScope`; the caller's own camera is allowed for `org_admin`. The camera route in the test is a stub that applies the `CameraScopeService` rule. Point the test at the real camera route once it uses `AccessTokenGuard` and the scope. It needs no Redis, broker, or vector store.
