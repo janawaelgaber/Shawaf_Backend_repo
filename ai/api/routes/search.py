@@ -28,13 +28,16 @@ def invalid_signature() -> HTTPException:
 
 async def verify_signature(
     request: Request,
-    x_shawaf_service: str = Header(...),
-    x_shawaf_timestamp: str = Header(...),
-    x_shawaf_signature: str = Header(...),
-    x_request_id: str = Header(...),
+    x_shawaf_service: str | None = Header(None),
+    x_shawaf_timestamp: str | None = Header(None),
+    x_shawaf_signature: str | None = Header(None),
+    x_request_id: str | None = Header(None),
 ) -> None:
+    # A missing header is a bad signature (401), not a request validation error (422).
     secret = os.environ.get("NEST_TO_AI_HMAC_SECRET", "")
-    if not secret or x_shawaf_service != "backend" or not x_shawaf_timestamp.isascii() or not x_shawaf_timestamp.isdecimal():
+    if not secret or not x_request_id or not x_shawaf_signature or not x_shawaf_timestamp:
+        raise invalid_signature()
+    if x_shawaf_service != "backend" or not x_shawaf_timestamp.isascii() or not x_shawaf_timestamp.isdecimal():
         raise invalid_signature()
     if len(x_shawaf_timestamp) > 16 or abs(int(time.time()) - int(x_shawaf_timestamp)) > 300:
         raise invalid_signature()
