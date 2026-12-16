@@ -6,7 +6,7 @@ from __future__ import annotations
 from enum import StrEnum
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 
 class PipelineStage(StrEnum):
@@ -53,13 +53,27 @@ class ClipStatusCallback(BaseModel):
     clip_job_id: UUID
     sequence: int = Field(..., ge=1)
     state: State
-    clip_ref: str | None = None
+    clip_ref: str | None
 
 
 class Data(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
     accepted: bool
     duplicate: bool
 
 
 class AckEnvelope(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
     data: Data
+
+
+class LiveEventUpdateCallback(BaseModel):
+    external_event_id: str
+    sequence: int = Field(..., ge=1)
+    sent_at: AwareDatetime
+    snapshot_ref: str
+    clip_ref: str

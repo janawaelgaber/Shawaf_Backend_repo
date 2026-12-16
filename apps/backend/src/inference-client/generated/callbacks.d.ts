@@ -68,7 +68,7 @@ export interface ClipStatusCallback {
   clip_job_id: string;
   sequence: number;
   state: "ready" | "failed";
-  clip_ref?: string | null;
+  clip_ref: string | null;
   [k: string]: unknown;
 }
 /**
@@ -79,7 +79,19 @@ export interface AckEnvelope {
   data: {
     accepted: boolean;
     duplicate: boolean;
-    [k: string]: unknown;
   };
+}
+/**
+ * Phase 2 only (SCRUM-120/SCRUM-91)
+ *
+ * This interface was referenced by `CallbackContracts`'s JSON-Schema
+ * via the `definition` "LiveEventUpdateCallback".
+ */
+export interface LiveEventUpdateCallback {
+  external_event_id: string;
+  sequence: number;
+  sent_at: string;
+  snapshot_ref: string;
+  clip_ref: string;
   [k: string]: unknown;
 }
