@@ -10,6 +10,7 @@
     "media_ref",
     "content_type",
     "size_bytes",
+    "recorded_start_utc",
     "pipeline_version",
     "attempt",
     "requested_at"
@@ -41,11 +42,17 @@
       "type": "integer"
     },
     "recorded_start_utc": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "format": "date-time"
     },
     "pipeline_version": {
-      "type": "string"
+      "type": "string",
+      "enum": [
+        "v1"
+      ]
     },
     "attempt": {
       "type": "integer",
@@ -55,5 +62,6 @@
       "type": "string",
       "format": "date-time"
     }
-  }
+  },
+  "additionalProperties": false
 }

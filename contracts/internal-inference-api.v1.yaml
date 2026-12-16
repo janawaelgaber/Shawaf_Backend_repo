@@ -384,6 +384,7 @@ components:
         codec: { type: string }
     ProcessingJobRequest:
       type: object
+      additionalProperties: false
       required: [job_id, organization_id, video_id, camera_id, media_ref, content_type, size_bytes, recorded_start_utc, pipeline_version, attempt, requested_at]
       properties:
         job_id: { type: string, format: uuid }
@@ -394,7 +395,7 @@ components:
         content_type: { type: string }
         size_bytes: { type: integer, format: int64 }
         recorded_start_utc: { type: string, format: date-time, nullable: true }
-        pipeline_version: { type: string, example: v1 }
+        pipeline_version: { type: string, enum: [v1] }
         attempt: { type: integer, minimum: 1 }
         requested_at: { type: string, format: date-time }
     ProcessingJobAcceptedEnvelope:
@@ -508,6 +509,7 @@ components:
               items: { $ref: "#/components/schemas/LiveLabel" }
     ClipJobRequest:
       type: object
+      additionalProperties: false
       required: [clip_job_id, organization_id, result_id, video_id, media_ref, playback_start_ms, playback_end_ms, encoding_profile]
       properties:
         clip_job_id: { type: string, format: uuid }
@@ -566,7 +568,7 @@ components:
         mode: { type: string, enum: [rtsp_pull, push] }
         rtsp_url: { type: string, nullable: true }
         config_version: { type: integer }
-        monitoring: { type: string, enum: [on, off] }
+        monitoring: { type: string, enum: ["on", "off"] }
         rules:
           type: array
           items: { $ref: "#/components/schemas/DetectionRule" }
@@ -582,11 +584,11 @@ components:
       properties:
         data:
           type: object
-          required: [camera_id, config_version, monitoring]
+          required: [camera_id, config_version, monitoring, worker_id]
           properties:
             camera_id: { type: string, format: uuid }
             config_version: { type: integer }
-            monitoring: { type: string, enum: [on, off] }
+            monitoring: { type: string, enum: ["on", "off"] }
             worker_id: { type: string, nullable: true }
     LiveStreamDeleteEnvelope:
       type: object
@@ -597,14 +599,14 @@ components:
           required: [camera_id, monitoring]
           properties:
             camera_id: { type: string, format: uuid }
-            monitoring: { type: string, enum: [off] }
+            monitoring: { type: string, enum: ["off"] }
     LiveStreamListItem:
       type: object
-      required: [camera_id, config_version, monitoring, open]
+      required: [camera_id, config_version, monitoring, worker_id, open]
       properties:
         camera_id: { type: string, format: uuid }
         config_version: { type: integer }
-        monitoring: { type: string, enum: [on, off] }
+        monitoring: { type: string, enum: ["on", "off"] }
         worker_id: { type: string, nullable: true }
         open: { type: boolean }
     LiveStreamListEnvelope:

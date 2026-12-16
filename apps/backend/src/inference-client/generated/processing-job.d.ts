@@ -13,9 +13,8 @@ export interface ProcessingJobRequest {
   media_ref: string;
   content_type: string;
   size_bytes: number;
-  recorded_start_utc?: string | null;
-  pipeline_version: string;
+  recorded_start_utc: string | null;
+  pipeline_version: "v1";
   attempt: number;
   requested_at: string;
-  [k: string]: unknown;
 }
