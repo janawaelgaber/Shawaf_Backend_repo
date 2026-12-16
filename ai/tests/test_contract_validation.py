@@ -46,6 +46,7 @@ JOB = {
     "media_ref": "videos/sample.mp4",
     "content_type": "video/mp4",
     "size_bytes": 1024,
+    "recorded_start_utc": None,
     "pipeline_version": "v1",
     "attempt": 1,
     "requested_at": TIMESTAMP,
@@ -59,13 +60,18 @@ def test_processing_job_valid():
     assert result.attempt == 1
 
 
-def test_processing_job_optional_nullable_field():
+def test_processing_job_nullable_field():
     result = validate(
         "processing-job",
         {**JOB, "recorded_start_utc": None},
         ProcessingJobRequest,
     )
     assert result.recorded_start_utc is None
+
+
+def test_processing_job_requires_nullable_field():
+    with pytest.raises(SchemaError):
+        validate("processing-job", {key: value for key, value in JOB.items() if key != "recorded_start_utc"}, ProcessingJobRequest)
 
 
 def test_processing_job_rejects_string_integer():

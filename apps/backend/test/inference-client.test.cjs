@@ -84,6 +84,12 @@ test('the NestJS inference client submits signed processing jobs over HTTP', asy
     }
   });
 
+  await t.test('a receipt for another job is rejected', async () => {
+    replies.push([202, { data: { ...acceptance.data, job_id: randomUUID() } }]);
+    await assert.rejects(client.submitProcessingJob(job), (error) => error.getStatus() === 502);
+    assert.equal(requests.splice(0).length, 1);
+  });
+
   const unavailable = [503, { error: { code: 'PIPELINE_UNAVAILABLE' } }];
   await t.test('503 PIPELINE_UNAVAILABLE retries with the original signed body and request ID', async () => {
     replies.push(unavailable, [202, acceptance]);
