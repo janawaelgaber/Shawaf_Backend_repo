@@ -49,6 +49,7 @@
     "testPathIgnorePatterns": ["/node_modules/", "/storage/storage.service.spec.ts$"],
     "testEnvironment": "node",
     "rootDir": "src",
+    "roots": ["<rootDir>", "<rootDir>/../test"],
     "testRegex": ".*\\.spec\\.ts$"
   }
 }

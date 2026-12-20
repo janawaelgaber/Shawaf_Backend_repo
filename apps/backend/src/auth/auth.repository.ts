@@ -4,7 +4,7 @@ import { MembershipRow, OrganizationRow, UserRow } from './auth.types';
 export const AUTH_REPOSITORY = Symbol('AUTH_REPOSITORY');
 
 /**
- * Read side of app.users, app.memberships, app.organizations (SCRUM-22).
+ * Access to rows of app.users, app.memberships, app.organizations (SCRUM-22).
  * Swap SeedAuthRepository for a Prisma implementation when SCRUM-22 is migrated.
  */
 export interface AuthRepository {
@@ -12,6 +12,10 @@ export interface AuthRepository {
   findUserById(id: string): Promise<UserRow | null>;
   findMembership(userId: string): Promise<MembershipRow | null>;
   findOrganization(id: string): Promise<OrganizationRow | null>;
+  findMembershipsByOrganization(organizationId: string): Promise<MembershipRow[]>;
+  createUser(user: UserRow): Promise<UserRow>;
+  createMembership(membership: MembershipRow): Promise<MembershipRow>;
+  deleteMembership(userId: string, organizationId: string): Promise<void>;
 }
 
 const SEED_PASSWORD = 'Passw0rd!dev';
@@ -34,9 +38,9 @@ export const SEED_ORGANIZATIONS: OrganizationRow[] = [
 /** Stand-in until SCRUM-22 is migrated. Remove when the tables exist. */
 export class SeedAuthRepository implements AuthRepository {
   constructor(
-    private readonly users: UserRow[] = SEED_USERS,
-    private readonly memberships: MembershipRow[] = SEED_MEMBERSHIPS,
-    private readonly organizations: OrganizationRow[] = SEED_ORGANIZATIONS,
+    private readonly users: UserRow[] = [...SEED_USERS],
+    private readonly memberships: MembershipRow[] = [...SEED_MEMBERSHIPS],
+    private readonly organizations: OrganizationRow[] = [...SEED_ORGANIZATIONS],
   ) {}
 
   async findUserByEmail(email: string): Promise<UserRow | null> {
@@ -50,5 +54,20 @@ export class SeedAuthRepository implements AuthRepository {
   }
   async findOrganization(id: string): Promise<OrganizationRow | null> {
     return this.organizations.find((o) => o.id === id) ?? null;
+  }
+  async findMembershipsByOrganization(organizationId: string): Promise<MembershipRow[]> {
+    return this.memberships.filter((m) => m.organization_id === organizationId);
+  }
+  async createUser(user: UserRow): Promise<UserRow> {
+    this.users.push(user);
+    return user;
+  }
+  async createMembership(membership: MembershipRow): Promise<MembershipRow> {
+    this.memberships.push(membership);
+    return membership;
+  }
+  async deleteMembership(userId: string, organizationId: string): Promise<void> {
+    const index = this.memberships.findIndex((m) => m.user_id === userId && m.organization_id === organizationId);
+    if (index >= 0) this.memberships.splice(index, 1);
   }
 }

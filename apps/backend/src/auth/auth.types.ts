@@ -1,4 +1,5 @@
-export type Role = 'org_admin' | 'investigator' | 'auditor' | 'platform_admin';
+export const ROLES = ['org_admin', 'investigator', 'auditor', 'platform_admin'] as const;
+export type Role = (typeof ROLES)[number];
 export type OrganizationKind = 'individual' | 'organization';
 
 /** Same fields as app.users (SCRUM-22). */

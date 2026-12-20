@@ -3,10 +3,11 @@ import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 import { ErrorCode, ShawafException } from '../common/errors/shawaf-exception';
 import { nestConfig } from '../config/config';
+import { isRole } from '../common/auth/permissions';
 import { Role, Session } from './auth.types';
 
 export interface AuthedRequest extends Request {
-  authSession?: Session;
+  user?: Session;
 }
 
 /** Verifies the Bearer access token and attaches `{ user_id, organization_id, role }`. */
@@ -24,7 +25,10 @@ export class AccessTokenGuard implements CanActivate {
       const payload = this.jwt.verify<{ sub: string; organization_id: string; role: Role }>(token, {
         secret: nestConfig.jwtSecret,
       });
-      req.authSession = { user_id: payload.sub, organization_id: payload.organization_id, role: payload.role };
+      if (!isRole(payload.role)) {
+        throw new ShawafException(ErrorCode.INVALID_CREDENTIALS, 'Access token is not valid.');
+      }
+      req.user = { user_id: payload.sub, organization_id: payload.organization_id, role: payload.role };
       return true;
     } catch {
       throw new ShawafException(ErrorCode.INVALID_CREDENTIALS, 'Access token is not valid.');
