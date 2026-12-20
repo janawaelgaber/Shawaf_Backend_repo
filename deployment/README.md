@@ -72,6 +72,7 @@ docker compose up -d --build inference-api inference-worker-cpu inference-beat
 | `minio`, `minio-init`, `minio-cors` | Object storage on port 9000 and setup for the private `shawaf-media` bucket. The two setup containers exit when their work finishes. |
 | `inference-api` | FastAPI on host port 8000 for direct local testing. |
 | `inference-worker-cpu` | Celery worker for `pipeline.cpu`, `media.clips`, and `callbacks`. |
+| `inference-live` | Independent camera worker for SCRUM-86 and SCRUM-118. |
 | `inference-beat` | Celery scheduler. |
 | `proxy` | Nginx on host port 80. Requests under `/internal/` return HTTP 403 through the proxy. |
 
@@ -106,6 +107,24 @@ Set `FRONTEND_ORIGIN` in `deployment/.env` to the approved frontend origin (sche
 
 On startup, Compose runs `minio-cors` after bucket creation succeeds. Check the result with `docker compose logs minio-cors`. A configured origin enables the browser upload rule. An empty origin skips configuration.
 
+## Video, clips and live monitoring
+
+Apply the existing SCRUM-138 migration to the local analytics database before
+starting the live worker. See [AI setup and tests](../ai/README.md).
+From the deployment directory, with the storage services initialized, run
+
+```powershell
+docker compose up -d --build inference-api inference-worker-cpu inference-live
+docker compose ps inference-api inference-worker-cpu inference-live
+docker compose logs --tail=40 inference-live inference-worker-cpu
+```
+
+Keep `LIVE_WORKER_ID` stable for each process. Use `LIVE_SEED_FIXTURES=1` only
+for a local demo with an empty camera table. The sample video is bundled in
+the image. With `PACKAGE_MODE=unconnected` a live stream can open without
+generating alerts. The CPU worker delivers signed callbacks to `backend:4000`
+on the Compose network. Set both directional HMAC secrets to match NestJS.
+
 ## Callback delivery
 
 The CPU worker consumes `callbacks.deliver` with an outbox UUID and posts the stored body to `backend:4000`. Its local defaults use the analytics database role and the example signing secret. Set `AI_TO_NEST_HMAC_SECRET` to the same value as the NestJS verifier for integration. The Compose database hostname is `postgres`.
@@ -116,6 +135,6 @@ The CPU worker consumes `callbacks.deliver` with an outbox UUID and posts the st
 - Verified Celery queue assignments, heartbeat updates, and redelivery after worker loss. The in-flight shutdown test used a 45-second grace period.
 - Verified callback insert commit and rollback against a disposable PostgreSQL database. Tested signed delivery through Redis and Celery to an HTTP stub. An accepted receipt saved `delivered`, and an HTTP 500 preserved `pending`.
 - Tested automatic CORS setup against a fresh bucket. The configured origin's preflight succeeded and an unrelated origin received HTTP 403.
-- Run the end-to-end callback and public proxy checks with NestJS once the service is available as `backend:4000` on the Compose network. Apply Ola's [SCRUM-138](https://shawaf.atlassian.net/browse/SCRUM-138) analytics migration for shared integration. Callback retry policy is tracked in [SCRUM-92](https://shawaf.atlassian.net/browse/SCRUM-92).
+- Run the end-to-end callback and public proxy checks with NestJS once the service is available as `backend:4000` on the Compose network. Apply Ola's [SCRUM-138](https://shawaf.atlassian.net/browse/SCRUM-138) analytics migration for shared integration. See the [SCRUM-92 retry policy and tests](../ai/README.md#worker-retries-scrum-92).
 - Verify the one-second readiness budget under slow dependencies and the default Compose shutdown grace period with an in-flight task.
 

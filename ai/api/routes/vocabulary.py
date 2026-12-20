@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends
 
-from ai.api.routes.search import verify_signature
+from ai.api.security.hmac import verify_signature
 from ai.contracts.api import LiveLabelsResponse, VocabularyResponse
 from ai.registry.loader import get_live_labels, get_vocabulary
 
