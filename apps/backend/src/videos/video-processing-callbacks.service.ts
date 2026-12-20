@@ -75,13 +75,20 @@ export class VideoProcessingCallbacks extends ProcessingCallbacks {
     if (!upload) return false;
 
     const result = await tx.video.updateMany({
-      where: { id: upload.videoId },
+      where: {
+        id: upload.videoId,
+        state: { in: ['pending_dispatch', 'queued', 'running'] },
+        ...(callback.stage === 'probe' ? { OR: [{ stage: null }, { stage: 'probe' }] } : {}),
+      },
       data: {
         state: 'running',
         stage: callback.stage,
       },
     });
 
-    return result.count === 1;
+    // A late progress callback is already superseded. Acknowledge it without
+    // reverting a completed video or moving index back to probe.
+    if (result.count === 1) return true;
+    return Boolean(await tx.video.findUnique({ where: { id: upload.videoId }, select: { id: true } }));
   }
 }

@@ -1,3 +1,5 @@
+import { AUTH_REPOSITORY, SeedAuthRepository } from '../../auth/auth.repository';
+import { CAMERA_SCOPE_REPOSITORY, SeedCameraScopeRepository } from './camera-scope.repository';
 import 'reflect-metadata';
 import { Controller, INestApplication, Post, UseGuards } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -23,7 +25,10 @@ let app: INestApplication;
 let base: string;
 
 beforeEach(async () => {
-  app = (await Test.createTestingModule({ imports: [AuthModule], controllers: [InvitationRouteStub] }).compile())
+  app = (await Test.createTestingModule({ imports: [AuthModule], controllers: [InvitationRouteStub] })
+    .overrideProvider(CAMERA_SCOPE_REPOSITORY).useValue(new SeedCameraScopeRepository())
+    .overrideProvider(AUTH_REPOSITORY).useValue(new SeedAuthRepository())
+    .compile())
     .createNestApplication();
   app.useGlobalFilters(new ShawafExceptionFilter());
   app.setGlobalPrefix('api/v1');

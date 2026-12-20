@@ -1,15 +1,17 @@
 import 'reflect-metadata';
-import { Controller, Get, INestApplication, Param, Req, UseGuards } from '@nestjs/common';
+import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { AccessTokenGuard, AuthedRequest } from '../src/auth/access-token.guard';
+import { CamerasController } from '../src/cameras/cameras.controller';
+import { CamerasService } from '../src/cameras/cameras.service';
+import { InferenceClient } from '../src/inference-client/inference.client';
 import { AUTH_REPOSITORY, SeedAuthRepository } from '../src/auth/auth.repository';
 import { AuthModule } from '../src/auth/auth.module';
 import { hashPassword } from '../src/auth/password';
 import { CAMERA_SCOPE_REPOSITORY, SeedCameraScopeRepository } from '../src/common/auth/camera-scope.repository';
 import { CameraScopeService } from '../src/common/auth/camera-scope.service';
-import { ErrorCode, ShawafException, ShawafExceptionFilter } from '../src/common/errors/shawaf-exception';
+import { ShawafExceptionFilter } from '../src/common/errors/shawaf-exception';
 import { CallbackDatabase } from '../src/internal-callbacks/callback-database';
-import { SearchScopeService } from '../src/search/search-scope.service';
+import { SearchScopeService } from '../src/videos/search-scope.service';
 
 // Two seed organizations, one admin and one camera each. No Redis, broker, vector store, or cases.
 const PASSWORD = 'Passw0rd!dev';
@@ -28,28 +30,20 @@ const admin = (n: number, email: string) => ({
 const adminA = admin(1, 'admin-a@test.local');
 const adminB = admin(2, 'admin-b@test.local');
 
-// Test-only camera route. It applies the same scope rule the real camera routes must apply.
-@Controller('cameras')
-class CameraRouteStub {
-  constructor(private readonly scope: CameraScopeService) {}
-
-  @Get(':cameraId')
-  @UseGuards(AccessTokenGuard)
-  async get(@Req() req: AuthedRequest, @Param('cameraId') cameraId: string) {
-    const { camera_ids } = await this.scope.resolveCameraIds(req.user!);
-    if (!camera_ids.includes(cameraId)) {
-      throw new ShawafException(ErrorCode.CAMERA_NOT_FOUND, 'Camera not found');
-    }
-    return { data: { id: cameraId } };
-  }
-}
-
 let app: INestApplication;
 let base: string;
 
 beforeAll(async () => {
   app = (
-    await Test.createTestingModule({ imports: [AuthModule], controllers: [CameraRouteStub] })
+    await Test.createTestingModule({
+      imports: [AuthModule],
+      controllers: [CamerasController],
+      providers: [
+        // Deliberately permissive to ensure the real guard enforces tenant isolation.
+        { provide: CamerasService, useValue: { getCamera: async (_org: string, id: string) => ({ id }) } },
+        { provide: InferenceClient, useValue: {} },
+      ],
+    })
       .overrideProvider(AUTH_REPOSITORY)
       .useValue(
         new SeedAuthRepository(
@@ -94,7 +88,7 @@ const login = async (email: string) => {
 const getCamera = async (token: string, cameraId: string) =>
   (await fetch(`${base}/api/v1/cameras/${cameraId}`, { headers: { authorization: `Bearer ${token}` } })).status;
 
-// Fake database for Labib's resolveSearchScope. It answers like the real query for the seed data.
+// Fake database for Rokayya's resolveSearchScope. It answers like the real query for the seed data.
 const fakeDatabase = {
   video: {
     findMany: async (args: { where: { camera: { organizationId: string }; cameraId: { in: string[] } } }) =>

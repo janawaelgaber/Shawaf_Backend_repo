@@ -7,6 +7,7 @@ info:
     Public REST API exposed by the NestJS `backend` service. Consumed by the Next.js frontend.
     Conventions (envelope, errors, auth, pagination, time units) are defined in `00-conventions.md`.
     All JSON fields are snake_case. All IDs are UUID v4. `*_ms` = position inside a video, `*_at`/`*_utc` = ISO-8601 UTC.
+    Use operations marked x-phase 1 for the integrated Phase 1 backend. Other operations are reference only for this build.
     Paths described as Phase 2 are approved later work. Phase 1 clients use auth, cameras, videos, search, clips, and alerts only.
 
     Webhook delivery is performed by NestJS (SCRUM-91), not by workers. Outbound requests include X-Shawaf-Event, X-Shawaf-Event-Id, X-Shawaf-Delivery-Id, X-Shawaf-Timestamp, Idempotency-Key, and X-Shawaf-Signature: v1=<hmac-sha256 of the raw body>. One event_id is reused across retries. Retry network errors, timeouts, 408, 425, 429, and 5xx; other 4xx are terminal; bounded attempts end in dead letter.
@@ -41,6 +42,7 @@ paths:
     get:
       tags: [health]
       summary: Health live
+      x-phase: 1
       operationId: healthLive
       security: []
       responses:
@@ -53,6 +55,7 @@ paths:
     get:
       tags: [health]
       summary: Health ready
+      x-phase: 1
       operationId: healthReady
       security: []
       responses:
@@ -60,14 +63,19 @@ paths:
           description: Dependencies ready
           content:
             application/json:
-              schema: {$ref: "#/components/schemas/HealthResponse"}
-        "503": {$ref: "#/components/responses/Error"}
+              schema: {$ref: "#/components/schemas/Readiness"}
+        "503":
+          description: Dependency unavailable
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Readiness"}
 
   # ---------------------------------------------------------------- auth
   /auth/login:
     post:
       tags: [auth]
       summary: Login
+      x-phase: 1
       operationId: login
       security: []
       requestBody:
@@ -77,9 +85,9 @@ paths:
             schema: {$ref: "#/components/schemas/LoginRequest"}
       responses:
         "200":
-          description: Logged in. Sets httpOnly cookie `shawaf_rt` (refresh token).
+          description: Logged in. Sets httpOnly cookie `refresh_token` (refresh token).
           headers:
-            Set-Cookie: {schema: {type: string}, description: "shawaf_rt=...; HttpOnly; SameSite=Strict; Path=/api/v1/auth"}
+            Set-Cookie: {schema: {type: string}, description: "refresh_token=...; HttpOnly; SameSite=Strict; Path=/api/v1/auth"}
           content:
             application/json:
               schema: {$ref: "#/components/schemas/LoginResponse"}
@@ -90,9 +98,10 @@ paths:
     post:
       tags: [auth]
       summary: Refresh token
+      x-phase: 1
       operationId: refreshToken
       security: []
-      description: Uses the `shawaf_rt` cookie. Rotates the refresh token. Reuse of an old token revokes the session 
+      description: Uses the `refresh_token` cookie. Rotates the refresh token. Reuse of an old token revokes the session
         family.
       responses:
         "200":
@@ -105,6 +114,7 @@ paths:
     post:
       tags: [auth]
       summary: Logout
+      x-phase: 1
       operationId: logout
       responses:
         "204": {description: "Logged out, cookie cleared"}
@@ -113,6 +123,7 @@ paths:
     get:
       tags: [auth]
       summary: Get me
+      x-phase: 1
       operationId: getMe
       responses:
         "200":
@@ -128,6 +139,7 @@ paths:
     post:
       tags: [auth]
       summary: Accept invitation
+      x-phase: 1
       operationId: acceptInvitation
       security: []
       requestBody:
@@ -304,13 +316,13 @@ paths:
                 properties:
                   data: {type: array, items: {$ref: "#/components/schemas/Member"}}
                   page: {$ref: "#/components/schemas/PageInfo"}
-  /organizations/{orgId}/invitations:
-    parameters: [$ref: "#/components/parameters/OrgId"]
+  /organizations/{organizationId}/invitations:
+    parameters:
+      - {in: path, name: organizationId, required: true, schema: {type: string, format: uuid}}
     post:
       tags: [organizations]
-      summary: Create invitation
+      x-phase: 1
       operationId: createInvitation
-      description: "Permission: members.manage"
       requestBody:
         required: true
         content:
@@ -318,14 +330,71 @@ paths:
             schema: {$ref: "#/components/schemas/CreateInvitationRequest"}
       responses:
         "201":
-          description: Invitation created
+          description: Success
           content:
             application/json:
               schema:
                 type: object
-                properties: {data: {$ref: "#/components/schemas/Invitation"}}
+                required: [data]
+                properties:
+                  data: {$ref: "#/components/schemas/Invitation"}
+        "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
-        "409": {$ref: "#/components/responses/Error"}
+    get:
+      tags: [organizations]
+      x-phase: 1
+      operationId: listInvitations
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {type: object, required: [items], properties: {items: {type: array, items: {allOf: [{$ref: "#/components/schemas/Invitation"}, {type: object, required: [status], properties: {status: {type: string, enum: [pending, accepted, revoked]}}}]}}}}
+        "401": {$ref: "#/components/responses/Error"}
+  /organizations/{organizationId}/invitations/{invitationId}/revoke:
+    parameters:
+      - {in: path, name: organizationId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: invitationId, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [organizations]
+      x-phase: 1
+      operationId: revokeInvitation
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {type: object, required: [invitation_id, status], properties: {invitation_id: {type: string, format: uuid}, status: {type: string, enum: [revoked]}}}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+  /organizations/{organizationId}/invitations/{invitationId}/resend:
+    parameters:
+      - {in: path, name: organizationId, required: true, schema: {type: string, format: uuid}}
+      - {in: path, name: invitationId, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [organizations]
+      x-phase: 1
+      operationId: resendInvitation
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {type: object, required: [invitation_id, expires_at], properties: {invitation_id: {type: string, format: uuid}, expires_at: {type: string, format: date-time}}}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
   /organizations/{orgId}/members/{memberId}:
     parameters:
     - $ref: "#/components/parameters/OrgId"
@@ -459,12 +528,33 @@ paths:
                   page: {$ref: "#/components/schemas/PageInfo"}
 
   # ---------------------------------------------------------------- cameras
+  /sites:
+    post:
+      tags: [cameras]
+      x-phase: 1
+      operationId: createSite
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [name], properties: {name: {type: string}}}
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {type: object, required: [id, organization_id, name], properties: {id: {type: string, format: uuid}, organization_id: {type: string, format: uuid}, name: {type: string}}}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
   /cameras:
     post:
       tags: [cameras]
-      summary: Create camera
+      x-phase: 1
       operationId: createCamera
-      description: "Permission: cameras.manage. Quota checked."
       requestBody:
         required: true
         content:
@@ -472,36 +562,38 @@ paths:
             schema: {$ref: "#/components/schemas/CreateCameraRequest"}
       responses:
         "201":
-          description: Created
+          description: Success
           content:
             application/json:
               schema:
                 type: object
-                properties: {data: {$ref: "#/components/schemas/Camera"}}
+                required: [data]
+                properties:
+                  data: {$ref: "#/components/schemas/Camera"}
+        "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
     get:
       tags: [cameras]
-      summary: List cameras
+      x-phase: 1
       operationId: listCameras
-      parameters:
-      - $ref: "#/components/parameters/Limit"
-      - $ref: "#/components/parameters/Cursor"
-      - {name: status, in: query, schema: {$ref: "#/components/schemas/CameraStatus"}}
       responses:
         "200":
-          description: Cameras
+          description: Success
           content:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
-                  data: {type: array, items: {$ref: "#/components/schemas/Camera"}}
-                  page: {$ref: "#/components/schemas/PageInfo"}
+                  data: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/Camera"}}}}
+        "401": {$ref: "#/components/responses/Error"}
   /cameras/{cameraId}:
     parameters: [$ref: "#/components/parameters/CameraId"]
     get:
       tags: [cameras]
       summary: Get camera
+      x-phase: 1
       operationId: getCamera
       responses:
         "200":
@@ -557,9 +649,8 @@ paths:
         "404": {$ref: "#/components/responses/Error"}
     put:
       tags: [cameras]
-      summary: Connect a live source
+      x-phase: 1
       operationId: putCameraStream
-      description: "Permission: cameras.manage. rtsp_pull or push."
       requestBody:
         required: true
         content:
@@ -567,15 +658,18 @@ paths:
             schema: {$ref: "#/components/schemas/PutCameraStreamRequest"}
       responses:
         "200":
-          description: Connected
+          description: Success
           content:
             application/json:
               schema:
                 type: object
-                properties: {data: {$ref: "#/components/schemas/CameraStream"}}
+                required: [data]
+                properties:
+                  data: {$ref: "#/components/schemas/CameraStream"}
+        "401": {$ref: "#/components/responses/Error"}
         "400": {$ref: "#/components/responses/Error"}
-        "409": {$ref: "#/components/responses/Error"}
-        "503": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
     delete:
       tags: [cameras]
       summary: Remove the live source
@@ -601,9 +695,8 @@ paths:
                   data: {type: array, items: {$ref: "#/components/schemas/DetectionRule"}}
     put:
       tags: [cameras]
-      summary: Update detection rules
+      x-phase: 1
       operationId: updateDetectionRules
-      description: "Permission: cameras.manage. Only listed labels change."
       requestBody:
         required: true
         content:
@@ -612,49 +705,61 @@ paths:
               type: object
               required: [rules]
               properties:
-                rules: {type: array, items: {$ref: "#/components/schemas/DetectionRulePatch"}}
+                rules: {type: array, items: {$ref: "#/components/schemas/DetectionRule"}}
       responses:
         "200":
-          description: Full rule list
+          description: Success
           content:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
-                  data: {type: array, items: {$ref: "#/components/schemas/DetectionRule"}}
+                  data: {$ref: "#/components/schemas/CameraStream"}
+        "401": {$ref: "#/components/responses/Error"}
         "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
   /cameras/{cameraId}/monitoring/start:
     parameters: [$ref: "#/components/parameters/CameraId"]
     post:
       tags: [cameras]
-      summary: Start live detection
+      x-phase: 1
       operationId: startMonitoring
-      description: "Permission: cameras.manage. Counts against plan max_live_streams."
       responses:
         "200":
-          description: Monitoring
+          description: Success
           content:
             application/json:
               schema:
                 type: object
-                properties: {data: {$ref: "#/components/schemas/CameraStream"}}
+                required: [data]
+                properties:
+                  data: {$ref: "#/components/schemas/CameraStream"}
+        "401": {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
   /cameras/{cameraId}/monitoring/stop:
     parameters: [$ref: "#/components/parameters/CameraId"]
     post:
       tags: [cameras]
-      summary: Stop live detection
+      x-phase: 1
       operationId: stopMonitoring
-      description: "Permission: cameras.manage. Closes open events."
       responses:
         "200":
-          description: Stopped
+          description: Success
           content:
             application/json:
               schema:
                 type: object
-                properties: {data: {$ref: "#/components/schemas/CameraStream"}}
+                required: [data]
+                properties:
+                  data: {$ref: "#/components/schemas/CameraStream"}
+        "401": {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
   /cameras/{cameraId}/live-view:
     parameters: [$ref: "#/components/parameters/CameraId"]
     post:
@@ -674,55 +779,56 @@ paths:
         "409": {$ref: "#/components/responses/Error"}
 
   # ---------------------------------------------------------------- videos
-  /videos/uploads:
+  /uploads:
     post:
       tags: [videos]
-      summary: Create upload
+      x-phase: 1
       operationId: createUpload
-      description: "Permission: videos.upload. Step 1 of 3 of the upload flow."
+      description: The current NestJS transport sends the SCRUM-32 metadata and finished file in one multipart request.
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema: {$ref: "#/components/schemas/CreateUploadRequest"}
       responses:
         "201":
-          description: Video reserved; PUT the bytes to `upload.url`
+          description: Success
           content:
             application/json:
               schema:
                 type: object
-                properties: {data: {$ref: "#/components/schemas/CreateUploadResponse"}}
-        "403": {$ref: "#/components/responses/Error"}
+                required: [data]
+                properties:
+                  data: {$ref: "#/components/schemas/CreateUploadResponse"}
+        "401": {$ref: "#/components/responses/Error"}
+        "400": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
-        "409": {$ref: "#/components/responses/Error"}
-        "413": {$ref: "#/components/responses/Error"}
-        "415": {$ref: "#/components/responses/Error"}
-  /videos/{videoId}/complete:
-    parameters:
-    - $ref: "#/components/parameters/VideoId"
-    - $ref: "#/components/parameters/IdempotencyKey"
-    post:
+  /uploads/{uploadId}/seal:
+    put:
       tags: [videos]
-      summary: Complete upload
-      operationId: completeUpload
-      description: "Step 3 of 3. Verifies the object and creates a processing job."
+      x-phase: 1
+      operationId: sealUpload
+      parameters:
+        - {name: uploadId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string}}
       requestBody:
-        required: false
         content:
           application/json:
-            schema: {type: object}
+            schema: {type: object, additionalProperties: false}
       responses:
         "200":
-          description: Upload confirmed
+          description: Success
           content:
             application/json:
               schema:
                 type: object
-                properties: {data: {$ref: "#/components/schemas/JobAccepted"}}
+                required: [data]
+                properties:
+                  data: {type: object, required: [job_id, video_id, state], properties: {job_id: {type: string, format: uuid}, video_id: {type: string, format: uuid}, state: {type: string, enum: [pending_dispatch]}}}
+        "401": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
-        "410": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
   /videos:
     get:
       tags: [videos]
@@ -771,6 +877,7 @@ paths:
     get:
       tags: [videos]
       summary: Get video status
+      x-phase: 1
       operationId: getVideoStatus
       responses:
         "200":
@@ -786,8 +893,9 @@ paths:
     get:
       tags: [videos]
       summary: Get playback url
+      x-phase: 1
       operationId: getPlaybackUrl
-      description: "Permission: media.playback"
+      description: Requires videos.play and a ready video on an authorized camera.
       responses:
         "200":
           description: Short-lived signed URL
@@ -796,6 +904,7 @@ paths:
               schema:
                 type: object
                 properties: {data: {$ref: "#/components/schemas/SignedUrl"}}
+        "403": {description: Missing videos.play permission}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
   /videos/{videoId}/reprocess:
@@ -854,6 +963,7 @@ paths:
     post:
       tags: [search]
       summary: Run search
+      x-phase: 1
       operationId: runSearch
       description: "Phase 1. Permission: search.run. Resolve the caller's authorized video scope before calling inference.
         Drop hits outside that scope, assign rank in inference order starting at 1, and never expose score. Playback uses
@@ -884,6 +994,7 @@ paths:
     get:
       tags: [search]
       summary: List search history
+      x-phase: 1
       operationId: listSearchHistory
       responses:
         "200":
@@ -908,6 +1019,7 @@ paths:
     get:
       tags: [search]
       summary: Get search
+      x-phase: 1
       operationId: getSearch
       responses:
         "200":
@@ -930,6 +1042,7 @@ paths:
     post:
       tags: [clips]
       summary: Request clip
+      x-phase: 1
       operationId: requestClip
       responses:
         "200":
@@ -946,6 +1059,7 @@ paths:
               schema:
                 type: object
                 properties: {data: {$ref: "#/components/schemas/ClipQueued"}}
+        "403": {description: Missing videos.play permission}
         "404": {$ref: "#/components/responses/Error"}
         "503": {$ref: "#/components/responses/Error"}
       requestBody:
@@ -956,7 +1070,7 @@ paths:
               type: object
               additionalProperties: false
             example: {}
-      description: Phase 1. Requests a clip from the saved result. Uses the saved playback_start_ms and playback_end_ms 
+      description: Phase 1. Requires videos.play. Requests a clip from the saved result. Uses the saved playback_start_ms and playback_end_ms
         unchanged; this route does not calculate or add a playback pad. A result from another organization returns 404.
     get:
       tags: [clips]
@@ -1236,6 +1350,7 @@ paths:
     get:
       tags: [alerts]
       summary: List alerts
+      x-phase: 1
       operationId: listAlerts
       responses:
         "200":
@@ -1719,14 +1834,13 @@ components:
         limit: {type: integer}
     HealthResponse:
       type: object
+      required: [data]
       properties:
         data:
           type: object
+          required: [status]
           properties:
-            status: {type: string, enum: [ok, degraded, down]}
-            checks:
-              type: object
-              additionalProperties: {type: string, enum: [ok, down]}
+            status: {type: string, enum: [ok]}
     UserRef:
       type: object
       properties:
@@ -1763,6 +1877,30 @@ components:
     PlanCode: {type: string, enum: [trial, standard, enterprise]}
 
     # ---------- auth
+    SessionUser:
+      type: object
+      required: [id, email, full_name]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        full_name: {type: string}
+    SessionOrganization:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        kind: {type: string, enum: [organization, individual]}
+    Readiness:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [database, storage]
+          properties:
+            database: {type: string, enum: [up, down]}
+            storage: {type: string, enum: [up, down]}
     LoginRequest:
       type: object
       required: [email, password]
@@ -1770,42 +1908,29 @@ components:
         email: {type: string, format: email}
         password: {type: string, minLength: 1, maxLength: 200}
     TokenResponse:
-      type: object
-      properties:
-        data:
-          type: object
-          required: [access_token, token_type, expires_in]
-          properties:
-            access_token: {type: string}
-            token_type: {type: string, enum: [Bearer]}
-            expires_in: {type: integer, example: 900}
+      $ref: "#/components/schemas/LoginResponse"
     LoginResponse:
       type: object
+      required: [data]
       properties:
         data:
           type: object
-          required: [access_token, token_type, expires_in, user]
+          required: [access_token, expires_in, user, organization, role]
           properties:
             access_token: {type: string}
-            token_type: {type: string, enum: [Bearer]}
-            expires_in: {type: integer, example: 900}
-            user: {$ref: "#/components/schemas/Me"}
+            expires_in: {type: integer}
+            user: {$ref: "#/components/schemas/SessionUser"}
+            organization: {$ref: "#/components/schemas/SessionOrganization"}
+            role: {type: string, enum: [org_admin, investigator, auditor, platform_admin]}
     Me:
       type: object
-      required: [id, email, full_name, is_platform_admin, organization, role, permissions]
+      required: [user_id, organization_id, role, user, organization]
       properties:
-        id: {type: string, format: uuid}
-        email: {type: string, format: email}
-        full_name: {type: string}
-        is_platform_admin: {type: boolean}
-        organization:
-          type: object
-          nullable: true
-          properties:
-            id: {type: string, format: uuid}
-            name: {type: string}
-        role: {type: string, nullable: true, enum: [org_admin, investigator, auditor, null]}
-        permissions: {type: array, items: {$ref: "#/components/schemas/Permission"}}
+        user_id: {type: string, format: uuid}
+        organization_id: {type: string, format: uuid}
+        role: {type: string, enum: [org_admin, investigator, auditor, platform_admin]}
+        user: {$ref: "#/components/schemas/SessionUser"}
+        organization: {$ref: "#/components/schemas/SessionOrganization"}
     AcceptInvitationRequest:
       type: object
       required: [token, full_name, password]
@@ -1869,15 +1994,15 @@ components:
       required: [email, role]
       properties:
         email: {type: string, format: email}
-        role: {$ref: "#/components/schemas/OrgRole"}
+        role: {type: string, enum: [org_admin, investigator]}
     Invitation:
       type: object
+      required: [invitation_id, email, role, expires_at]
       properties:
-        id: {type: string, format: uuid}
+        invitation_id: {type: string, format: uuid}
         email: {type: string, format: email}
-        role: {$ref: "#/components/schemas/OrgRole"}
+        role: {type: string, enum: [org_admin, investigator]}
         expires_at: {type: string, format: date-time}
-        invite_url: {type: string, nullable: true, description: "Development only"}
     UpdateMemberRequest:
       type: object
       properties:
@@ -1966,30 +2091,18 @@ components:
     # ---------- cameras
     Camera:
       type: object
+      required: [id, organization_id, site_id, display_name]
       properties:
         id: {type: string, format: uuid}
+        organization_id: {type: string, format: uuid}
+        site_id: {type: string, format: uuid}
         display_name: {type: string}
-        description: {type: string, nullable: true}
-        location_label: {type: string, nullable: true}
-        status: {$ref: "#/components/schemas/CameraStatus"}
-        resolution_width: {type: integer, nullable: true}
-        resolution_height: {type: integer, nullable: true}
-        video_count: {type: integer}
-        live:
-          type: object
-          nullable: true
-          allOf: [$ref: "#/components/schemas/CameraLive"]
-        created_at: {type: string, format: date-time}
-        updated_at: {type: string, format: date-time}
     CreateCameraRequest:
       type: object
-      required: [display_name]
+      required: [site_id, display_name]
       properties:
+        site_id: {type: string, format: uuid}
         display_name: {type: string, minLength: 1, maxLength: 120}
-        description: {type: string, nullable: true, maxLength: 1000}
-        location_label: {type: string, nullable: true, maxLength: 200}
-        resolution_width: {type: integer, nullable: true, minimum: 1}
-        resolution_height: {type: integer, nullable: true, minimum: 1}
     UpdateCameraRequest:
       type: object
       properties:
@@ -2008,23 +2121,20 @@ components:
         last_frame_at: {type: string, format: date-time, nullable: true}
     CameraStream:
       type: object
-      required: [camera_id, mode, config_version, monitoring, rules]
+      required: [camera_id, mode, rtsp_url, config_version, monitoring, rules]
       properties:
         camera_id: {type: string, format: uuid}
         mode: {$ref: "#/components/schemas/StreamSource"}
         rtsp_url: {type: string, nullable: true}
         config_version: {type: integer}
-        monitoring: {type: string, enum: [on, off]}
+        monitoring: {type: string, enum: ["on", "off"]}
         rules: {type: array, items: {$ref: "#/components/schemas/DetectionRule"}}
     PutCameraStreamRequest:
       type: object
-      required: [mode, config_version, monitoring, rules]
+      required: [mode, rtsp_url]
       properties:
         mode: {$ref: "#/components/schemas/StreamSource"}
         rtsp_url: {type: string, nullable: true}
-        config_version: {type: integer}
-        monitoring: {type: string, enum: [on, off]}
-        rules: {type: array, items: {$ref: "#/components/schemas/DetectionRule"}}
     DetectionRule:
       type: object
       required: [label, min_score, min_duration_ms, cooldown_s]
@@ -2071,26 +2181,20 @@ components:
             codec: {type: string}
     CreateUploadRequest:
       type: object
-      required: [camera_id, filename, content_type, size_bytes]
+      required: [camera_id, filename, content_type, expected_size_bytes, file]
       properties:
         camera_id: {type: string, format: uuid}
-        filename: {type: string, minLength: 1, maxLength: 255}
-        content_type: {type: string, enum: [video/mp4, video/quicktime, video/x-matroska, video/x-msvideo]}
-        size_bytes: {type: integer, format: int64, minimum: 1}
-        sha256: {type: string, nullable: true, pattern: "^[a-f0-9]{64}$"}
+        filename: {type: string}
+        content_type: {type: string}
+        expected_size_bytes: {type: integer, format: int64, minimum: 1}
         recorded_start_utc: {type: string, format: date-time, nullable: true}
+        file: {type: string, format: binary}
     CreateUploadResponse:
       type: object
+      required: [upload_id, video_id]
       properties:
+        upload_id: {type: string, format: uuid}
         video_id: {type: string, format: uuid}
-        state: {type: string, enum: [pending_dispatch]}
-        upload:
-          type: object
-          properties:
-            method: {type: string, enum: [PUT]}
-            url: {type: string, format: uri}
-            headers: {type: object, additionalProperties: {type: string}}
-            expires_at: {type: string, format: date-time}
     JobAccepted:
       type: object
       required: [job_id, video_id, state]
@@ -2100,7 +2204,7 @@ components:
         state: {$ref: "#/components/schemas/VideoStatusEnum"}
     VideoProcessingStatus:
       type: object
-      required: [video_id, state]
+      required: [video_id, state, media_info]
       properties:
         video_id: {type: string, format: uuid}
         state: {$ref: "#/components/schemas/VideoStatusEnum"}

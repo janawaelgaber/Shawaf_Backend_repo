@@ -208,7 +208,7 @@ export class UploadsService {
       requested_at: (upload.requestedAt ?? new Date()).toISOString(),
     };
 
-    if (upload.video.state === 'queued') {
+    if (upload.video.state !== 'pending_dispatch') {
       return {
         data: {
           job_id: upload.jobId,

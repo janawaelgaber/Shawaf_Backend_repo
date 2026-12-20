@@ -169,7 +169,15 @@ test('signed processing callbacks apply once and roll back unsuccessful deliveri
   assert.deepEqual(videos.get(failedJobId), { state: 'failed', media_info: null, stage: 'probe' });
 });
 
-test('the real app mounts the guarded callbacks and reports unavailable downstream services', async (t) => {
+test('the integrated app verifies signatures and rejects unknown jobs', {
+  skip: !process.env.SCRUM133_TEST_DATABASE_URL && 'Requires the disposable app schema',
+}, async (t) => {
+  const previousUrl = process.env.DATABASE_URL;
+  t.after(() => {
+    if (previousUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousUrl;
+  });
+  process.env.DATABASE_URL = process.env.SCRUM133_TEST_DATABASE_URL;
   const { post } = await startApp(t, AppModule);
   const jobId = randomUUID();
   const processingPath = `/internal/v1/processing-jobs/${jobId}/progress`;
@@ -184,9 +192,9 @@ test('the real app mounts the guarded callbacks and reports unavailable downstre
     }],
   ];
   for (const [path, body] of requests) {
-    const unavailable = await post(path, body);
-    assert.equal(unavailable.status, 503);
-    assert.equal(unavailable.body.error.code, 'PIPELINE_UNAVAILABLE');
+    const unknown = await post(path, body);
+    assert.equal(unknown.status, 404);
+    assert.equal(unknown.body.error.code, 'JOB_NOT_FOUND');
   }
 });
 
@@ -396,13 +404,12 @@ test('live callbacks store one alert per organization and the alert list honors 
       })),
     ]);
     const { origin, post } = await startApp(t, AppModule, (app) => {
-      app.use((request, _response, next) => {
-        if (request.headers.authorization === 'Bearer scoped-test-session') {
-          request.cameraScope = { organization_id: organizations[0], camera_ids: [cameras[0]] };
-        }
-        next();
-      });
+      app.get(require('../dist/common/auth/camera-scope.service').CameraScopeService).resolveCameraIds =
+        async () => ({ organization_id: organizations[0], camera_ids: [cameras[0]] });
     });
+    const token = new (require('@nestjs/jwt').JwtService)().sign(
+      { sub: randomUUID(), organization_id: organizations[0], role: 'investigator' },
+      { secret: require('../dist/config/config').nestConfig.jwtSecret });
     const livePath = '/internal/v1/live-events';
     const event = {
       camera_id: cameras[0],
@@ -432,7 +439,7 @@ test('live callbacks store one alert per organization and the alert list honors 
 
     const url = `${origin}/api/v1/alerts`;
     assert.equal((await fetch(url)).status, 401);
-    const list = await fetch(url, { headers: { authorization: 'Bearer scoped-test-session' } });
+    const list = await fetch(url, { headers: { authorization: 'Bearer ' + token } });
     assert.equal(list.status, 200);
     const saved = await database.alert.findUniqueOrThrow({
       where: { organizationId_externalEventId: { organizationId: organizations[0], externalEventId: eventId } },

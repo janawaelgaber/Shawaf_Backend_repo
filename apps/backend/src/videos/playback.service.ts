@@ -1,3 +1,5 @@
+import type { Role } from '../auth/auth.types';
+import { enforcePermission } from '../common/auth/permissions.guard';
 import { Injectable } from '@nestjs/common';
 import type { CameraScope } from '../common/auth/camera-scope';
 import { ErrorCode, ShawafException } from '../common/errors/shawaf-exception';
@@ -13,7 +15,7 @@ export class PlaybackService {
     private readonly storage: StorageService,
   ) {}
 
-  async createPlaybackUrl(scope: CameraScope, videoId: string) {
+  async createPlaybackUrl(scope: CameraScope, videoId: string, role: Role) {
     const video = await this.database.video.findFirst({
       where: {
         id: videoId.toLowerCase(),
@@ -36,6 +38,8 @@ export class PlaybackService {
         'Video was not found in the authorized camera scope',
       );
     }
+
+    enforcePermission(role, 'videos.play');
 
     if (video.state !== 'ready') {
       throw new ShawafException(

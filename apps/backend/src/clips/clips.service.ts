@@ -1,3 +1,5 @@
+import type { Role } from '../auth/auth.types';
+import { enforcePermission } from '../common/auth/permissions.guard';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -35,7 +37,7 @@ export class ClipsService extends ClipCallbacks {
     super();
   }
 
-  async requestClip(scope: CameraScope, resultId: string, requestId?: string): Promise<ClipResponse> {
+  async requestClip(scope: CameraScope, resultId: string, role: Role, requestId?: string): Promise<ClipResponse> {
     const id = resultId.toLowerCase();
     const result = await this.database.searchResult.findFirst({
       where: { resultId: id, search: { organizationId: scope.organization_id } },
@@ -55,6 +57,8 @@ export class ClipsService extends ClipCallbacks {
     ) {
       throw new ShawafException(ErrorCode.RESULT_NOT_FOUND, 'Search result was not found');
     }
+
+    enforcePermission(role, 'videos.play');
 
     await this.database.clipJob.createMany({
       data: {

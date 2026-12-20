@@ -1,8 +1,10 @@
+import { ScopedRoute } from '../common/auth/scoped-route';
 import { Controller, Get, Req, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 import type { CameraScope } from '../common/auth/camera-scope';
 import { AlertsService } from './alerts.service';
 
+@ScopedRoute()
 @Controller('alerts')
 export class AlertsController {
   constructor(private readonly alerts: AlertsService) {}

@@ -37,6 +37,7 @@ export class StorageService {
   private readonly bucket: string;
   private readonly localDirectory: string;
   private readonly s3Client?: S3Client;
+  private readonly signer?: S3Client;
 
   private bucketReady = false;
   private bucketInitialization?: Promise<void>;
@@ -71,7 +72,7 @@ export class StorageService {
         );
       }
 
-      this.s3Client = new S3Client({
+      const options = {
         endpoint,
         region: process.env.MINIO_REGION ?? 'us-east-1',
         forcePathStyle: true,
@@ -79,7 +80,20 @@ export class StorageService {
           accessKeyId: accessKey,
           secretAccessKey: secretKey,
         },
-      });
+      };
+      this.s3Client = new S3Client(options);
+      // The host is part of an S3 signature. Sign for the browser's endpoint.
+      this.signer = process.env.MINIO_PUBLIC_ENDPOINT
+        ? new S3Client({ ...options, endpoint: process.env.MINIO_PUBLIC_ENDPOINT })
+        : this.s3Client;
+    }
+  }
+
+  async checkReady(): Promise<void> {
+    if (this.s3Client) {
+      await this.s3Client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+    } else {
+      await mkdir(this.localDirectory, { recursive: true });
     }
   }
 
@@ -266,7 +280,7 @@ export class StorageService {
     await this.ensureBucket();
 
     return getSignedUrl(
-      this.s3Client!,
+      this.signer!,
       new GetObjectCommand({
         Bucket: this.bucket,
         Key: key,

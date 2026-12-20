@@ -43,27 +43,27 @@ describe('SCRUM-77 saved searches', () => {
   });
 
   it('opens saved results without score, search_id, inserts or new inference calls', async () => {
-    expect(await service.get(organizationId, searchId)).toEqual({
+    expect(await service.get(organizationId, searchId, [])).toEqual({
       data: { search_id: searchId, query_text: 'red shirt', results: [{
         result_id: resultId, video_id: videoId, match_start_ms: 25000, match_end_ms: 30000,
         playback_start_ms: 23000, playback_end_ms: 32000, rank: 1,
       }] },
     });
     expect(findQuery).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId, searchId } }));
-    expect(findResults).toHaveBeenCalledWith(expect.objectContaining({ where: { searchId } }));
+    expect(findResults).toHaveBeenCalledWith(expect.objectContaining({ where: { searchId, video: { cameraId: { in: [] }, camera: { organizationId } } } }));
     expect(createQuery).not.toHaveBeenCalled();
     expect(createResult).not.toHaveBeenCalled();
   });
 
   it('rejects unknown or foreign searches before returning results', async () => {
     findQuery.mockResolvedValue(null);
-    await expect(service.get(organizationId, searchId)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.get(organizationId, searchId, [])).rejects.toBeInstanceOf(NotFoundException);
     expect(findResults).not.toHaveBeenCalled();
   });
 
   it('supports a saved search with no moments', async () => {
     findResults.mockResolvedValue([]);
-    expect((await service.get(organizationId, searchId)).data.results).toEqual([]);
+    expect((await service.get(organizationId, searchId, [])).data.results).toEqual([]);
   });
 
   it('rejects missing session and invalid search id', () => {

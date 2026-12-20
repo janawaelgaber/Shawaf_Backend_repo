@@ -1,3 +1,4 @@
+import { CAMERA_SCOPE_REPOSITORY, SeedCameraScopeRepository } from '../common/auth/camera-scope.repository';
 import 'reflect-metadata';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -51,6 +52,7 @@ beforeEach(async () => {
 
   app = (
     await Test.createTestingModule({ imports: [AuthModule, OrganizationsModule] })
+      .overrideProvider(CAMERA_SCOPE_REPOSITORY).useValue(new SeedCameraScopeRepository())
       .overrideProvider(AUTH_REPOSITORY).useValue(auth)
       .overrideProvider(INVITATION_REPOSITORY).useValue(invitations)
       .overrideProvider(INVITATION_NOTIFIER).useValue({ send: async (i: (typeof sent)[number]) => void sent.push(i) })

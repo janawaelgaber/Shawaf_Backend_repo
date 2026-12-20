@@ -221,6 +221,7 @@ model Upload {
   camera             Camera       @relation(fields: [cameraId], references: [id])
   video              Video        @relation(fields: [videoId], references: [id])
 
+  @@index([organizationId, cameraId])
   @@map("uploads")
   @@schema("app")
 }

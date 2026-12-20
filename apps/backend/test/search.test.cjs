@@ -60,18 +60,19 @@ test('search sends only permitted ready videos and stores ranked hits without sc
   t.after(() => database.$disconnect());
   const app = await NestFactory.create(AppModule, { rawBody: true, logger: false });
   t.after(() => app.close());
-  app.use((request, _response, next) => {
-    if (request.headers.authorization === 'Bearer search-test-session') request.cameraScope = scope;
-    if (request.headers.authorization === 'Bearer foreign-test-session') request.cameraScope = { organization_id: foreignOrgId, camera_ids: [foreignCamera] };
-    next();
-  });
+  const token = (organization_id) => 'Bearer ' + new (require('@nestjs/jwt').JwtService)().sign(
+    { sub: randomUUID(), organization_id, role: 'investigator' },
+    { secret: require('../dist/config/config').nestConfig.jwtSecret });
+  app.get(require('../dist/common/auth/camera-scope.service').CameraScopeService).resolveCameraIds =
+    async session => session.organization_id === organizationId
+      ? scope : { organization_id: foreignOrgId, camera_ids: [foreignCamera] };
   app.useGlobalFilters(new ShawafExceptionFilter());
   app.setGlobalPrefix('api/v1', { exclude: ['internal/{*path}'] });
   await app.listen(0, '127.0.0.1');
   const url = `${await app.getUrl()}/api/v1/search`;
   const requestId = randomUUID();
   const headers = {
-    authorization: 'Bearer search-test-session',
+    authorization: token(organizationId),
     'content-type': 'application/json',
     'x-request-id': requestId,
   };
@@ -161,7 +162,7 @@ test('search sends only permitted ready videos and stores ranked hits without sc
   const saved = await fetch(url + '/' + searchId, { headers });
   assert.equal(saved.status, 200);
   assert.deepEqual(await saved.json(), { data: { search_id: searchId, query_text: request.query_text, results } });
-  const foreignSaved = await fetch(url + '/' + searchId, { headers: { authorization: 'Bearer foreign-test-session' } });
+  const foreignSaved = await fetch(url + '/' + searchId, { headers: { authorization: token(foreignOrgId) } });
   assert.equal(foreignSaved.status, 404);
   assert.equal((await fetch(url + '/' + randomUUID(), { headers })).status, 404);
   assert.equal((await fetch(url + '/' + searchId)).status, 401);

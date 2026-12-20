@@ -16,6 +16,7 @@ describe('VideoProcessingCallbacks', () => {
         ),
       },
       video: {
+        findUnique: vi.fn().mockResolvedValue(null),
         updateMany: vi.fn().mockResolvedValue({ count: updateCount }),
       },
     };
@@ -101,7 +102,10 @@ describe('VideoProcessingCallbacks', () => {
     ).resolves.toBe(true);
 
     expect(tx.video.updateMany).toHaveBeenCalledWith({
-      where: { id: 'video-1' },
+      where: {
+        id: 'video-1',
+        state: { in: ['pending_dispatch', 'queued', 'running'] },
+      },
       data: {
         state: 'running',
         stage: 'index',
@@ -122,6 +126,17 @@ describe('VideoProcessingCallbacks', () => {
     ).resolves.toBe(false);
 
     expect(tx.video.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('acknowledges superseded progress without overwriting a terminal state', async () => {
+    const { service, tx } = setup('video-1', 0);
+    tx.video.findUnique.mockResolvedValue({ id: 'video-1' });
+    const event = { job_id: 'job-1', stage: 'probe' } as ProgressCallback;
+    await expect(service.applyProgress(event, tx as never)).resolves.toBe(true);
+    expect(tx.video.updateMany.mock.calls[0][0].where).toMatchObject({
+      state: { in: ['pending_dispatch', 'queued', 'running'] },
+      OR: [{ stage: null }, { stage: 'probe' }],
+    });
   });
 
   it('returns false when the video update affects no rows', async () => {

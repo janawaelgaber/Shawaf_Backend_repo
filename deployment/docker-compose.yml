@@ -8,6 +8,11 @@ x-media-env: &media-env
 services:
   postgres:
     image: postgres:16
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shawaf_local", "-d", "shawaf"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
     environment:
       POSTGRES_DB: shawaf
       POSTGRES_USER: shawaf_local
@@ -68,6 +73,30 @@ services:
       - ./minio:/opt/shawaf/minio:ro
     command: ["python", "/opt/shawaf/minio/apply_cors.py"]
 
+  backend:
+    build:
+      context: ../apps/backend
+    environment:
+      DATABASE_URL: "postgresql://shawaf_app:shawaf_app@postgres:5432/shawaf?schema=app"
+      INFERENCE_BASE_URL: "http://inference-api:8000"
+      STORAGE_DRIVER: minio
+      MINIO_ENDPOINT: "http://minio:9000"
+      MINIO_PUBLIC_ENDPOINT: "${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}"
+      MINIO_BUCKET: shawaf-media
+      MINIO_ACCESS_KEY: shawaf_local
+      MINIO_SECRET_KEY: shawaf_local
+      JWT_SECRET: "${JWT_SECRET:-dev-only-change-me}"
+      NEST_TO_AI_HMAC_SECRET: "${NEST_TO_AI_HMAC_SECRET:-local-nest-to-ai}"
+      AI_TO_NEST_HMAC_SECRET: "${AI_TO_NEST_HMAC_SECRET:-local-ai-to-nest}"
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    command: ["sh", "-ec", "./node_modules/.bin/prisma migrate deploy && exec node dist/main.js"]
+
   inference-api:
     build:
       context: ..
@@ -83,9 +112,24 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      - postgres
-      - redis
-      - minio
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio-init:
+        condition: service_completed_successfully
+    command:
+      - sh
+      - -ec
+      - |
+        python -c "from alembic import command; from alembic.config import Config; from ai.persistence.session import database_url; cfg = Config('ai/persistence/alembic.ini'); cfg.set_main_option('sqlalchemy.url', database_url()); command.upgrade(cfg, 'head')"
+        exec uvicorn ai.api.main:app --host 0.0.0.0 --port 8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/internal/v1/health/live', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   inference-worker-cpu:
     build:
       context: ..
@@ -124,8 +168,8 @@ services:
       LIVE_WORKER_ID: "${LIVE_WORKER_ID:-live-0}"
       LIVE_SEED_FIXTURES: "${LIVE_SEED_FIXTURES:-0}"
     depends_on:
-      - postgres
-      - redis
+      inference-api:
+        condition: service_healthy
     restart: on-failure
 
   inference-beat:

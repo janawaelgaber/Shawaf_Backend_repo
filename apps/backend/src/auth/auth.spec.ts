@@ -1,3 +1,4 @@
+import { CAMERA_SCOPE_REPOSITORY, SeedCameraScopeRepository } from '../common/auth/camera-scope.repository';
 import 'reflect-metadata';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -11,7 +12,8 @@ let base: string;
 
 async function start(repo?: SeedAuthRepository) {
   let builder = Test.createTestingModule({ imports: [AuthModule] });
-  if (repo) builder = builder.overrideProvider(AUTH_REPOSITORY).useValue(repo);
+  builder.overrideProvider(CAMERA_SCOPE_REPOSITORY).useValue(new SeedCameraScopeRepository())
+    .overrideProvider(AUTH_REPOSITORY).useValue(repo ?? new SeedAuthRepository());
   app = (await builder.compile()).createNestApplication();
   app.useGlobalFilters(new ShawafExceptionFilter());
   app.setGlobalPrefix('api/v1');

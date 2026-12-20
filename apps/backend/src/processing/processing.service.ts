@@ -21,8 +21,8 @@ export class ProcessingService {
     await this.inferenceClient.submitProcessingJob(job);
 
     // Update only after the inference service accepts the job.
-    await this.prisma.video.update({
-      where: { id: job.video_id },
+    await this.prisma.video.updateMany({
+      where: { id: job.video_id, state: 'pending_dispatch' },
       data: { state: 'queued' },
     });
 

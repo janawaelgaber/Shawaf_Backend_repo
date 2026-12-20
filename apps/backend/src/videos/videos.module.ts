@@ -1,3 +1,4 @@
+import { AuthModule } from '../auth/auth.module';
 import { Module } from '@nestjs/common';
 import { CallbackDatabaseModule } from '../internal-callbacks/callback-database.module';
 import { ProcessingModule } from '../processing/processing.module';
@@ -11,7 +12,7 @@ import { PlaybackController, PlaybackFixtureController } from './playback.contro
 import { PlaybackService } from './playback.service';
 
 @Module({
-  imports: [ProcessingModule, StorageModule, CallbackDatabaseModule],
+  imports: [AuthModule, ProcessingModule, StorageModule, CallbackDatabaseModule],
   controllers: [UploadsController, PlaybackController, PlaybackFixtureController],
   providers: [
     UploadsService,

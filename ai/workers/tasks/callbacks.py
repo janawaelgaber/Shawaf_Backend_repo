@@ -107,7 +107,7 @@ def _post_to_backend(path: str, body: dict) -> tuple[int, object]:
         "X-Shawaf-Signature": f"v1={signature}",
         "X-Request-Id": str(uuid4()),
     }
-    connection = HTTPConnection("backend", 4000, timeout=10)
+    connection = HTTPConnection(os.getenv("NEST_CALLBACK_HOST", "backend"), 4000, timeout=10)
     try:
         connection.request("POST", path, body=raw, headers=headers)
         response = connection.getresponse()

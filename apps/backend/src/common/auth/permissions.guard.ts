@@ -1,10 +1,18 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type { Role } from '../../auth/auth.types';
 import { AuthedRequest } from '../../auth/access-token.guard';
 import { ErrorCode, ShawafException } from '../errors/shawaf-exception';
 import { Permission, hasPermission } from './permissions';
 
 const REQUIRED_PERMISSION = 'required_permission';
+
+/** For resources looked up by ID, call this after checking ownership (SCRUM-26). */
+export function enforcePermission(role: Role, permission: Permission) {
+  if (!hasPermission(role, permission)) {
+    throw new ForbiddenException('Missing permission.');
+  }
+}
 
 /** Marks a route with the permission it needs. Use with AccessTokenGuard first, then PermissionsGuard. */
 export const RequirePermission = (permission: Permission) => SetMetadata(REQUIRED_PERMISSION, permission);
@@ -25,9 +33,7 @@ export class PermissionsGuard implements CanActivate {
     if (!user) {
       throw new ShawafException(ErrorCode.INVALID_CREDENTIALS, 'Missing session.');
     }
-    if (!hasPermission(user.role, required)) {
-      throw new ForbiddenException('Missing permission.');
-    }
+    enforcePermission(user.role, required);
     return true;
   }
 }

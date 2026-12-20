@@ -1,3 +1,4 @@
+import { AuthModule } from '../auth/auth.module';
 import { Module } from '@nestjs/common';
 import { InferenceClientModule } from '../inference-client/inference-client.module';
 import { CallbackDatabaseModule } from '../internal-callbacks/callback-database.module';
@@ -8,7 +9,7 @@ import { ClipsService } from './clips.service';
 
 /** Rokayya. SCRUM-82. She does not read PLAYBACK_PAD_MS. No processing_run_id on the clip request. */
 @Module({
-  imports: [InferenceClientModule, StorageModule, CallbackDatabaseModule],
+  imports: [AuthModule, InferenceClientModule, StorageModule, CallbackDatabaseModule],
   controllers: [ClipsController],
   providers: [ClipsService, { provide: ClipCallbacks, useExisting: ClipsService }],
   exports: [ClipCallbacks],

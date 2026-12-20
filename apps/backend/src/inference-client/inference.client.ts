@@ -1,3 +1,4 @@
+import type { LiveStream } from '../cameras/cameras.service';
 import { BadGatewayException, Injectable } from '@nestjs/common';
 import { ErrorCode, ShawafException } from '../common/errors/shawaf-exception';
 import { signInferenceRequest } from '../common/hmac/hmac.util';
@@ -174,6 +175,27 @@ export class InferenceClient {
       throw new BadGatewayException('Inference returned an invalid search response');
     }
     return result.data.hits;
+  }
+
+  async putLiveStream(organizationId: string, stream: LiveStream, requestId?: string): Promise<void> {
+    const path = '/internal/v1/live-streams/' + stream.camera_id;
+    const body = JSON.stringify({ organization_id: organizationId, stream });
+    const response = await fetch(new URL(path, nestConfig.inferenceBaseUrl), {
+      method: 'PUT', body, redirect: 'error', signal: AbortSignal.timeout(INFERENCE_TIMEOUT_MS),
+      headers: {
+        'Content-Type': 'application/json',
+        ...signInferenceRequest('PUT', path, Buffer.from(body), requestId),
+      },
+    }).catch(() => { throw new BadGatewayException('Could not synchronize live stream'); });
+    if (response.status === 409) {
+      throw new ShawafException(ErrorCode.LIVE_STREAM_CONFLICT, 'Stale stream version');
+    }
+    const result = await response.json().catch(() => null) as { data?: Partial<LiveStream> } | null;
+    const data = result?.data;
+    if (response.status !== 200 || data?.camera_id !== stream.camera_id ||
+        data.config_version !== stream.config_version || data.monitoring !== stream.monitoring) {
+      throw new BadGatewayException('Invalid live stream receipt');
+    }
   }
 
   private prepareSignedPost(path: string, payload: object, requestId?: string): () => Promise<Response> {

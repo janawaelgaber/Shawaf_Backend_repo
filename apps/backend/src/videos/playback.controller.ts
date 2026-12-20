@@ -1,5 +1,9 @@
+import type { AuthedRequest } from '../auth/access-token.guard';
+import { PrismaService } from '../prisma/prisma.service';
+import { ScopedRoute } from '../common/auth/scoped-route';
 import {
   Controller,
+  NotFoundException,
   Get,
   Param,
   ParseUUIDPipe,
@@ -7,27 +11,40 @@ import {
   UnauthorizedException,
   Res,
 } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import type { Response } from 'express';
 import { resolve } from 'node:path';
 import type { CameraScope } from '../common/auth/camera-scope';
 import { PlaybackService } from './playback.service';
 
-type ScopedRequest = Request & { cameraScope?: CameraScope };
+type ScopedRequest = AuthedRequest & { cameraScope?: CameraScope };
 
+@ScopedRoute()
 @Controller('videos')
 export class PlaybackController {
-  constructor(private readonly playback: PlaybackService) {}
+  constructor(private readonly playback: PlaybackService, private readonly db: PrismaService) {}
+
+  @Get(':videoId/status')
+  async status(@Req() request: ScopedRequest, @Param('videoId', ParseUUIDPipe) id: string) {
+    const scope = request.cameraScope;
+    if (!scope) throw new UnauthorizedException();
+    const video = await this.db.video.findFirst({
+      where: { id, cameraId: { in: scope.camera_ids }, camera: { organizationId: scope.organization_id } },
+      select: { id: true, state: true, mediaInfo: true },
+    });
+    if (!video) throw new NotFoundException('Video not found');
+    return { data: { video_id: video.id, state: video.state, media_info: video.mediaInfo } };
+  }
 
   @Get(':videoId/playback-url')
-  getPlaybackUrl(
+  async getPlaybackUrl(
     @Req() request: ScopedRequest,
     @Param('videoId', ParseUUIDPipe) videoId: string,
   ) {
-    if (!request.cameraScope) {
+    if (!request.cameraScope || !request.user) {
       throw new UnauthorizedException();
     }
 
-    return this.playback.createPlaybackUrl(request.cameraScope, videoId);
+    return { data: await this.playback.createPlaybackUrl(request.cameraScope, videoId, request.user.role) };
   }
 }
 

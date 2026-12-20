@@ -9,13 +9,16 @@ NestJS on port 4000. Public prefix `/api/v1`. Callbacks stay on `/internal/v1`.
 | `src/common/hmac`, `src/inference-client`, `src/internal-callbacks`, `src/search`, `src/alerts` | Labib |
 | `src/cases`, `src/notifications` | Phase 2. Not imported. |
 
-`prisma/schema.prisma` lists the columns the tickets already name. Rokayya runs the migration for the ticket that writes the table. Session, invitation, and seal-idempotency tables are not in this schema. She and Jana choose those layouts on their tickets.
+For the combined stack use the [deployment guide](../../deployment/README.md). For host development configure `DATABASE_URL` to point at a local development database with schema `app`. Stop the Compose backend before using the same port. From `apps/backend` run
 
 ```bash
-npm install
-npx prisma generate
+npm ci
+npm run prisma:generate
+npx prisma migrate deploy
+npm run build
 npm run start:dev
 ```
+
 ## Auth (SCRUM-24)
 
 Local login, refresh sessions, logout, and `me`, under `/api/v1/auth`.
@@ -30,14 +33,14 @@ Local login, refresh sessions, logout, and `me`, under `/api/v1/auth`.
 Errors: `INVALID_CREDENTIALS`, `ACCOUNT_DISABLED`, `RATE_LIMITED`, `VALIDATION_FAILED`.
 Reusing an old refresh token revokes the whole token family.
 
-### Seed users (until SCRUM-22 is migrated)
+### Local demo users
 
 | Email | Role |
 |---|---|
 | `admin@demo.local` | `org_admin` |
 | `investigator@demo.local` | `investigator` |
 
-Password for both: `Passw0rd!dev`. `SeedAuthRepository` in `src/auth/auth.repository.ts` stands in for `app.users`, `app.memberships`, and `app.organizations`. Replace it with a Prisma implementation of `AuthRepository` when SCRUM-22 lands. The response shape does not change.
+Password for both: `Passw0rd!dev`. Run `npm run seed:local` after building and migrating a disposable local database. The API queries PostgreSQL for users, memberships and organizations. Seed repositories are test doubles.
 
 ### Configuration
 
@@ -51,17 +54,19 @@ Refresh sessions are kept in memory for now, so they reset when the server resta
 
 ## Tests
 
-`npm test` runs the Jest suites in `src/`.
+`npm test` runs Jest and Vitest. After a build, `node --test test/*.test.cjs` runs the Node integration suites. Set `SCRUM133_TEST_DATABASE_URL` only for a migrated disposable database.
 
 ## Roles and permissions (SCRUM-26)
 
 `src/common/auth/permissions.ts` maps a role to its permissions. `org_admin`: `cameras.manage`, `invitations.create`, `videos.upload`, `search.run`. `investigator`: `search.run`, `videos.play`. `auditor` and `platform_admin` are defined for Phase 2 and have none yet.
 
+The original video and clip URLs require `videos.play`. Each service checks camera access before checking this permission so foreign IDs return 404.
+
 Protect a route with `@UseGuards(AccessTokenGuard, PermissionsGuard)` and `@RequirePermission(...)`. A missing permission returns 403. A foreign id still returns 404 from the scope check.
 
 ## Camera scope (SCRUM-27)
 
-`CameraScopeService.resolveCameraIds(session)` returns `{ organization_id, camera_ids }`. `org_admin` gets every camera in the organization. `investigator` gets the granted cameras that belong to the organization. It reads on every call, so a grant change applies on the next request. `SeedCameraScopeRepository` stands in for `app.cameras` and `app.camera_grants`; replace it with a Prisma implementation of `CameraScopeRepository` when those tables are migrated.
+`CameraScopeService.resolveCameraIds(session)` returns `{ organization_id, camera_ids }`. `org_admin` gets every camera in the organization. `investigator` gets the granted cameras that belong to the organization. It reads on every call, so a grant change applies on the next request. The Prisma scope repository reads `app.cameras` and `app.camera_grants`. Use `@ScopedRoute()` to authenticate a request and resolve its scope.
 
 ## Invitations (SCRUM-116)
 
@@ -73,7 +78,7 @@ No email is sent yet. `InvitationNotifier` receives the plain token and the stan
 
 ## Isolation test (SCRUM-29)
 
-`test/isolation.spec.ts` uses two seed organizations. A foreign camera id returns 404 on a camera route and in `resolveSearchScope`; the caller's own camera is allowed for `org_admin`. The camera route in the test is a stub that applies the `CameraScopeService` rule. Point the test at the real camera route once it uses `AccessTokenGuard` and the scope. It needs no Redis, broker, or vector store.
+`test/isolation.spec.ts` uses two seed organizations. A foreign camera id returns 404 on a camera route and in `resolveSearchScope`; the caller's own camera is allowed for `org_admin`. The test exercises the real controller and guards with in-memory repositories and a permissive camera service. It needs no Redis, broker, or vector store.
 ---
 
 # Member 2 — Media and Data Implementation

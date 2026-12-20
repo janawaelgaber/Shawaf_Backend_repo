@@ -16,7 +16,7 @@ From the repository root, with Docker running:
 ```powershell
 cd deployment
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-docker compose up -d
+docker compose up -d --build
 docker compose ps -a
 ```
 
@@ -27,7 +27,7 @@ docker compose ps -a
 | MinIO (`pgsty/silo` image) | Bucket `shawaf-media` on port 9000. Console on 9001. |
 | `minio-init` | Runs once, creates the bucket, then exits. This is normal. |
 
-`shawaf_local` is only the local superuser that creates the two application users. Application code does not use it. RabbitMQ is not part of this stack. FastAPI runs in Compose. Start NestJS separately from apps/backend.
+`shawaf_local` is only the local superuser that creates the two application users. Application code does not use it. RabbitMQ is not part of this stack. NestJS runs at `backend:4000` and FastAPI runs at `inference-api:8000`. The local containers apply pending migrations with their respective database roles before starting the APIs. Run `docker compose exec backend npm run seed:local` only in a disposable demo environment. If an older database has tables created outside migrations or failed migrations, inspect and reconcile its history before using it. Preserve existing volumes.
 
 ## Env file
 
@@ -109,8 +109,7 @@ On startup, Compose runs `minio-cors` after bucket creation succeeds. Check the 
 
 ## Video, clips and live monitoring
 
-Apply the existing SCRUM-138 migration to the local analytics database before
-starting the live worker. See [AI setup and tests](../ai/README.md).
+The live worker waits for the FastAPI process, which applies the existing SCRUM-138 migration. See [AI setup and tests](../ai/README.md).
 From the deployment directory, with the storage services initialized, run
 
 ```powershell
@@ -135,6 +134,6 @@ The CPU worker consumes `callbacks.deliver` with an outbox UUID and posts the st
 - Verified Celery queue assignments, heartbeat updates, and redelivery after worker loss. The in-flight shutdown test used a 45-second grace period.
 - Verified callback insert commit and rollback against a disposable PostgreSQL database. Tested signed delivery through Redis and Celery to an HTTP stub. An accepted receipt saved `delivered`, and an HTTP 500 preserved `pending`.
 - Tested automatic CORS setup against a fresh bucket. The configured origin's preflight succeeded and an unrelated origin received HTTP 403.
-- Run the end-to-end callback and public proxy checks with NestJS once the service is available as `backend:4000` on the Compose network. Apply Ola's [SCRUM-138](https://shawaf.atlassian.net/browse/SCRUM-138) analytics migration for shared integration. See the [SCRUM-92 retry policy and tests](../ai/README.md#worker-retries-scrum-92).
+- For the checks on the combined stack see the [integration record](../PHASE1-INTEGRATION.md). See the [SCRUM-92 retry policy and tests](../ai/README.md#worker-retries-scrum-92).
 - Verify the one-second readiness budget under slow dependencies and the default Compose shutdown grace period with an in-flight task.
 

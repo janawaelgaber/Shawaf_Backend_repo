@@ -1,3 +1,4 @@
+import { ScopedRoute } from '../common/auth/scoped-route';
 import {
   Body,
   Controller,
@@ -23,6 +24,7 @@ type AuthenticatedRequest = Request & {
   };
 };
 
+@ScopedRoute('videos.upload')
 @Controller('uploads')
 export class UploadsController {
   constructor(private readonly uploadsService: UploadsService) {}

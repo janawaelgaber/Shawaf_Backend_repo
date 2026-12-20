@@ -23,7 +23,7 @@ export class SavedSearchService {
     };
   }
 
-  async get(organizationId: string, searchId: string) {
+  async get(organizationId: string, searchId: string, cameraIds: string[]) {
     // Verify ownership before loading any results. search_results has no organization_id.
     const query = await this.database.searchQuery.findFirst({
       where: { searchId, organizationId },
@@ -33,7 +33,7 @@ export class SavedSearchService {
       throw new NotFoundException('Search not found');
     }
     const rows = await this.database.searchResult.findMany({
-      where: { searchId: query.searchId },
+      where: { searchId: query.searchId, video: { cameraId: { in: cameraIds }, camera: { organizationId } } },
       select: {
         resultId: true, videoId: true, matchStartMs: true, matchEndMs: true,
         playbackStartMs: true, playbackEndMs: true, rank: true,

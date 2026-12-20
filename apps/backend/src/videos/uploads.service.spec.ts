@@ -20,6 +20,7 @@ describe('UploadsService.seal', () => {
       contentType: 'video/mp4',
       sizeBytes: BigInt(100),
       recordedStartUtc: null,
+      state: 'pending_dispatch',
     },
     camera: {
       id: 'camera-1',
@@ -75,6 +76,14 @@ describe('UploadsService.seal', () => {
     expect(upload.jobId).toBe(firstJobId);
     expect(processing.dispatch).toHaveBeenCalledTimes(1);
     expect(processing.dispatch.mock.calls[0][0].job_id).toBe(firstJobId);
+  });
+
+  it.each(['running', 'ready', 'failed'])('does not dispatch again after %s', async state => {
+    const { service, processing, upload } = setup();
+    await service.seal('org-1', 'upload-1', 'key-123');
+    upload.video.state = state;
+    expect((await service.seal('org-1', 'upload-1', 'key-123')).data.job_id).toBe(upload.jobId);
+    expect(processing.dispatch).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a different idempotency key', async () => {

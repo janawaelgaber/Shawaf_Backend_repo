@@ -1,3 +1,4 @@
+import { ScopedRoute } from '../common/auth/scoped-route';
 import { Body, Controller, HttpCode, HttpStatus, Post, Req, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 import type { CameraScope } from '../common/auth/camera-scope';
@@ -25,6 +26,7 @@ function parseIdFilter(value: unknown, name: string): string[] | null {
   return value.map((id: string) => id.toLowerCase());
 }
 
+@ScopedRoute('search.run')
 @Controller('search')
 export class SearchController {
   constructor(private readonly search: SearchService) {}

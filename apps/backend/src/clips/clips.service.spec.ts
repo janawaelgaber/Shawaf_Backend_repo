@@ -57,13 +57,20 @@ describe('ClipsService.requestClip', () => {
     vi.useRealTimers();
   });
 
+  it('denies clip creation without playback permission after checking scope', async () => {
+    const { service, inference, current } = setup();
+    await expect(service.requestClip(scope, RESULT, 'org_admin')).rejects.toMatchObject({ status: 403 });
+    expect(inference.submitClipJob).not.toHaveBeenCalled();
+    expect(current()).toBeNull();
+  });
+
   it('submits the saved playback interval unchanged, h264_720p, and stays queued without a URL', async () => {
     const { service, inference, current } = setup();
     inference.submitClipJob.mockImplementation(async (job: { clip_job_id: string }) => ({
       clip_job_id: job.clip_job_id, state: 'queued',
     }));
 
-    const response = await service.requestClip(scope, RESULT, 'req-1');
+    const response = await service.requestClip(scope, RESULT, 'investigator', 'req-1');
 
     expect(response).toEqual({ status: 202, body: { data: { state: 'queued', url: null, expires_at: null } } });
     const [job, requestId] = inference.submitClipJob.mock.calls[0];
@@ -84,7 +91,7 @@ describe('ClipsService.requestClip', () => {
 
   it('does not resubmit while a clip is queued', async () => {
     const { service, inference } = setup({ clip: { clipJobId: CLIP_JOB, state: 'queued', clipRef: null } });
-    await expect(service.requestClip(scope, RESULT)).resolves.toMatchObject({ status: 202 });
+    await expect(service.requestClip(scope, RESULT, 'investigator')).resolves.toMatchObject({ status: 202 });
     expect(inference.submitClipJob).not.toHaveBeenCalled();
   });
 
@@ -94,8 +101,8 @@ describe('ClipsService.requestClip', () => {
     vi.stubEnv('STORAGE_DRIVER', 'minio');
     const { service, inference, storage } = setup({ clip: { clipJobId: CLIP_JOB, state: 'ready', clipRef: CLIP_REF } });
 
-    const first = await service.requestClip(scope, RESULT);
-    const second = await service.requestClip(scope, RESULT);
+    const first = await service.requestClip(scope, RESULT, 'investigator');
+    const second = await service.requestClip(scope, RESULT, 'investigator');
 
     const expected = {
       status: 200,
@@ -114,14 +121,14 @@ describe('ClipsService.requestClip', () => {
       clip_job_id: job.clip_job_id, state: 'ready', clip_ref: CLIP_REF,
     }));
 
-    await expect(service.requestClip(scope, RESULT)).resolves.toMatchObject({ status: 200 });
+    await expect(service.requestClip(scope, RESULT, 'investigator')).resolves.toMatchObject({ status: 200 });
     expect(current()).toMatchObject({ state: 'ready', clipRef: CLIP_REF });
   });
 
   it('returns 404 for a result from another organization and does not call inference', async () => {
     const { service, database, inference } = setup({ result: null });
 
-    await expect(service.requestClip(scope, RESULT)).rejects.toMatchObject({
+    await expect(service.requestClip(scope, RESULT, 'investigator')).rejects.toMatchObject({
       status: 404,
       response: { code: 'RESULT_NOT_FOUND' },
     });
@@ -134,7 +141,7 @@ describe('ClipsService.requestClip', () => {
 
   it('returns 404 for a result on a camera outside the caller scope', async () => {
     const { service, inference } = setup();
-    await expect(service.requestClip({ organization_id: ORG, camera_ids: [] }, RESULT)).rejects.toMatchObject({
+    await expect(service.requestClip({ organization_id: ORG, camera_ids: [] }, RESULT, 'investigator')).rejects.toMatchObject({
       status: 404,
     });
     expect(inference.submitClipJob).not.toHaveBeenCalled();
@@ -144,13 +151,13 @@ describe('ClipsService.requestClip', () => {
     const { service, inference, current } = setup();
     inference.submitClipJob.mockRejectedValueOnce(new Error('down'));
 
-    await expect(service.requestClip(scope, RESULT)).rejects.toThrow('down');
+    await expect(service.requestClip(scope, RESULT, 'investigator')).rejects.toThrow('down');
     expect(current()!.state).toBe('pending_dispatch');
 
     inference.submitClipJob.mockImplementation(async (job: { clip_job_id: string }) => ({
       clip_job_id: job.clip_job_id, state: 'queued',
     }));
-    await expect(service.requestClip(scope, RESULT)).resolves.toMatchObject({ status: 202 });
+    await expect(service.requestClip(scope, RESULT, 'investigator')).resolves.toMatchObject({ status: 202 });
     expect(inference.submitClipJob).toHaveBeenCalledTimes(2);
   });
 
@@ -160,7 +167,7 @@ describe('ClipsService.requestClip', () => {
       clip_job_id: job.clip_job_id, state: 'queued',
     }));
 
-    await service.requestClip(scope, RESULT);
+    await service.requestClip(scope, RESULT, 'investigator');
 
     const [job] = inference.submitClipJob.mock.calls[0];
     expect(job.clip_job_id).not.toBe(CLIP_JOB);

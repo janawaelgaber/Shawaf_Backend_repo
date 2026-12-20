@@ -29,7 +29,7 @@ describe('ProcessingService', () => {
     const update = vi.fn().mockResolvedValue({});
     const service = new ProcessingService(
       { submitProcessingJob } as any,
-      { video: { update } } as any,
+      { video: { updateMany: update } } as any,
     );
 
     const result = await service.dispatch(job);
@@ -37,7 +37,7 @@ describe('ProcessingService', () => {
     expect(submitProcessingJob).toHaveBeenCalledTimes(1);
     expect(submitProcessingJob).toHaveBeenCalledWith(job);
     expect(update).toHaveBeenCalledWith({
-      where: { id: 'video-1' },
+      where: { id: 'video-1', state: 'pending_dispatch' },
       data: { state: 'queued' },
     });
     expect(result).toEqual({
@@ -66,7 +66,7 @@ describe('ProcessingService', () => {
     const update = vi.fn();
     const service = new ProcessingService(
       { submitProcessingJob } as any,
-      { video: { update } } as any,
+      { video: { updateMany: update } } as any,
     );
 
     await expect(service.dispatch(job)).rejects.toThrow('Unavailable');

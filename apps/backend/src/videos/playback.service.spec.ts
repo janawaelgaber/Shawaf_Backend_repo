@@ -36,6 +36,12 @@ describe('PlaybackService', () => {
     };
   }
 
+  it('does not sign media without playback permission, even for an in-scope camera', async () => {
+    const { service, storage } = setup({ cameraId: 'camera-1', state: 'ready' });
+    await expect(service.createPlaybackUrl(scope, 'video-1', 'org_admin')).rejects.toMatchObject({ status: 403 });
+    expect(storage.signedGetUrl).not.toHaveBeenCalled();
+  });
+
   it('returns an expiring playback URL for a ready authorized video', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-03T12:00:00.000Z'));
@@ -47,7 +53,7 @@ describe('PlaybackService', () => {
     });
 
     await expect(
-      service.createPlaybackUrl(scope, 'video-1'),
+      service.createPlaybackUrl(scope, 'video-1', 'investigator'),
     ).resolves.toEqual({
       url: 'https://minio.example/videos/video-1/original.mp4?signature=test',
       expires_at: '2026-12-03T12:15:00.000Z',
@@ -68,7 +74,7 @@ describe('PlaybackService', () => {
     });
 
     await expect(
-      service.createPlaybackUrl(scope, 'video-1'),
+      service.createPlaybackUrl(scope, 'video-1', 'investigator'),
     ).rejects.toMatchObject({
       response: { code: 'VIDEO_NOT_READY' },
     });
@@ -80,7 +86,7 @@ describe('PlaybackService', () => {
     const { service, database, storage } = setup(null);
 
     await expect(
-      service.createPlaybackUrl(scope, 'video-1'),
+      service.createPlaybackUrl(scope, 'video-1', 'investigator'),
     ).rejects.toBeInstanceOf(ShawafException);
 
     expect(database.video.findFirst).toHaveBeenCalledWith({
@@ -104,7 +110,7 @@ describe('PlaybackService', () => {
     });
 
     await expect(
-      service.createPlaybackUrl(scope, 'video-1'),
+      service.createPlaybackUrl(scope, 'video-1', 'investigator'),
     ).rejects.toMatchObject({
       response: { code: 'CAMERA_NOT_FOUND' },
     });
@@ -121,7 +127,7 @@ describe('PlaybackService', () => {
       state: 'ready',
     });
 
-    const result = await service.createPlaybackUrl(scope, 'video-1');
+    const result = await service.createPlaybackUrl(scope, 'video-1', 'investigator');
 
     expect(result.url).toBe(
       'http://localhost:4000/api/v1/fixtures/sample.mp4',
