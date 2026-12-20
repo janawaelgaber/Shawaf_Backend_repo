@@ -1,0 +1,3080 @@
+openapi: 3.0.3
+info:
+  license: {name: Proprietary - SHAWAF graduation project}
+  title: SHAWAF Public API
+  version: 1.0.0
+  description: |-
+    Public REST API exposed by the NestJS `backend` service. Consumed by the Next.js frontend.
+    Conventions (envelope, errors, auth, pagination, time units) are defined in `00-conventions.md`.
+    All JSON fields are snake_case. All IDs are UUID v4. `*_ms` = position inside a video, `*_at`/`*_utc` = ISO-8601 UTC.
+    Paths described as Phase 2 are approved later work. Phase 1 clients use auth, cameras, videos, search, clips, and alerts only.
+
+    Webhook delivery is performed by NestJS (SCRUM-91), not by workers. Outbound requests include X-Shawaf-Event, X-Shawaf-Event-Id, X-Shawaf-Delivery-Id, X-Shawaf-Timestamp, Idempotency-Key, and X-Shawaf-Signature: v1=<hmac-sha256 of the raw body>. One event_id is reused across retries. Retry network errors, timeouts, 408, 425, 429, and 5xx; other 4xx are terminal; bounded attempts end in dead letter.
+servers:
+- url: http://localhost:4000/api/v1
+  description: Local backend
+- url: http://localhost:4010
+  description: Prism mock server (npx @stoplight/prism-cli mock public-api.v1.yaml --port 4010)
+security:
+- bearerAuth: []
+tags:
+- {name: health, description: "Owner M1"}
+- {name: auth, description: "Owner M1"}
+- {name: users, description: "Owner M1"}
+- {name: organizations, description: "Owner M1"}
+- {name: subscription, description: "Owner M1"}
+- {name: admin, description: "Owner M1 (plans, subscriptions) / M3 (system status)"}
+- {name: audit, description: "Owner M1"}
+- {name: cameras, description: "Owner M2"}
+- {name: videos, description: "Owner M2"}
+- {name: notifications, description: "Owner M2 (SSE)"}
+- {name: search, description: "Owner M3"}
+- {name: clips, description: "Owner M2"}
+- {name: cases, description: "Owner M3 (exports: M2)"}
+- {name: alerts, description: "Owner M3 - live detection (Week 5); footage alerts reuse the same API (Week 7)"}
+- name: webhooks
+  description: Owner M3 - tenant webhook subscriptions and delivery
+
+paths:
+  # ---------------------------------------------------------------- health
+  /health/live:
+    get:
+      tags: [health]
+      summary: Health live
+      operationId: healthLive
+      security: []
+      responses:
+        "200":
+          description: Process is alive
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/HealthResponse"}
+  /health/ready:
+    get:
+      tags: [health]
+      summary: Health ready
+      operationId: healthReady
+      security: []
+      responses:
+        "200":
+          description: Dependencies ready
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/HealthResponse"}
+        "503": {$ref: "#/components/responses/Error"}
+
+  # ---------------------------------------------------------------- auth
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Login
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/LoginRequest"}
+      responses:
+        "200":
+          description: Logged in. Sets httpOnly cookie `shawaf_rt` (refresh token).
+          headers:
+            Set-Cookie: {schema: {type: string}, description: "shawaf_rt=...; HttpOnly; SameSite=Strict; Path=/api/v1/auth"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LoginResponse"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+  /auth/refresh:
+    post:
+      tags: [auth]
+      summary: Refresh token
+      operationId: refreshToken
+      security: []
+      description: Uses the `shawaf_rt` cookie. Rotates the refresh token. Reuse of an old token revokes the session 
+        family.
+      responses:
+        "200":
+          description: New access token (and new cookie)
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TokenResponse"}
+        "401": {$ref: "#/components/responses/Error"}
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Logout
+      operationId: logout
+      responses:
+        "204": {description: "Logged out, cookie cleared"}
+        "401": {$ref: "#/components/responses/Error"}
+  /auth/me:
+    get:
+      tags: [auth]
+      summary: Get me
+      operationId: getMe
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties: {data: {$ref: "#/components/schemas/Me"}}
+        "401": {$ref: "#/components/responses/Error"}
+  /auth/invitations/accept:
+    post:
+      tags: [auth]
+      summary: Accept invitation
+      operationId: acceptInvitation
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AcceptInvitationRequest"}
+      responses:
+        "200":
+          description: Account created and logged in
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LoginResponse"}
+        "400": {$ref: "#/components/responses/Error"}
+  /auth/password/change:
+    post:
+      tags: [auth]
+      summary: Change password
+      operationId: changePassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ChangePasswordRequest"}
+      responses:
+        "204": {description: Changed; other sessions revoked}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+  /auth/password/forgot:
+    post:
+      tags: [auth]
+      summary: Request a password reset
+      operationId: forgotPassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ForgotPasswordRequest"}
+      responses:
+        "202": {description: Accepted. Same response whether or not the email exists.}
+  /auth/password/reset:
+    post:
+      tags: [auth]
+      summary: Reset password with the email token
+      operationId: resetPassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ResetPasswordRequest"}
+      responses:
+        "204": {description: Password set; every session of that user revoked}
+        "400": {$ref: "#/components/responses/Error"}
+
+  # ---------------------------------------------------------------- users
+  /users/me:
+    patch:
+      tags: [users]
+      summary: Update me
+      operationId: updateMe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateMeRequest"}
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Me"}}
+        "400": {$ref: "#/components/responses/Error"}
+
+  # ---------------------------------------------------------------- organizations
+  /organizations:
+    post:
+      tags: [organizations]
+      summary: Create organization
+      operationId: createOrganization
+      description: "Permission: platform.manage"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateOrganizationRequest"}
+      responses:
+        "201":
+          description: Created with a first org_admin invitation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Organization"}
+                  admin_invitation: {$ref: "#/components/schemas/Invitation"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+    get:
+      tags: [organizations]
+      summary: List organizations
+      operationId: listOrganizations
+      parameters:
+      - $ref: "#/components/parameters/Limit"
+      - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Platform admin sees all; others see their own org only
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/Organization"}}
+                  page: {$ref: "#/components/schemas/PageInfo"}
+  /organizations/{orgId}:
+    parameters: [$ref: "#/components/parameters/OrgId"]
+    get:
+      tags: [organizations]
+      summary: Get organization
+      operationId: getOrganization
+      responses:
+        "200":
+          description: Organization
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Organization"}}
+        "404": {$ref: "#/components/responses/Error"}
+    patch:
+      tags: [organizations]
+      summary: Update organization
+      operationId: updateOrganization
+      description: "Permission: org.manage"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {name: {type: string, minLength: 2, maxLength: 120}}
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Organization"}}
+        "404": {$ref: "#/components/responses/Error"}
+  /organizations/{orgId}/members:
+    parameters: [$ref: "#/components/parameters/OrgId"]
+    get:
+      tags: [organizations]
+      summary: List members
+      operationId: listMembers
+      description: "Permission: members.manage"
+      parameters:
+      - $ref: "#/components/parameters/Limit"
+      - $ref: "#/components/parameters/Cursor"
+      - {name: role, in: query, schema: {$ref: "#/components/schemas/OrgRole"}}
+      - {name: status, in: query, schema: {$ref: "#/components/schemas/MemberStatus"}}
+      responses:
+        "200":
+          description: Members
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/Member"}}
+                  page: {$ref: "#/components/schemas/PageInfo"}
+  /organizations/{orgId}/invitations:
+    parameters: [$ref: "#/components/parameters/OrgId"]
+    post:
+      tags: [organizations]
+      summary: Create invitation
+      operationId: createInvitation
+      description: "Permission: members.manage"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateInvitationRequest"}
+      responses:
+        "201":
+          description: Invitation created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Invitation"}}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /organizations/{orgId}/members/{memberId}:
+    parameters:
+    - $ref: "#/components/parameters/OrgId"
+    - {name: memberId, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      tags: [organizations]
+      summary: Update member
+      operationId: updateMember
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateMemberRequest"}
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Member"}}
+        "409": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [organizations]
+      summary: Remove member
+      operationId: removeMember
+      responses:
+        "204": {description: Removed}
+        "409": {$ref: "#/components/responses/Error"}
+
+  # ---------------------------------------------------------------- subscription / admin
+  /subscription:
+    get:
+      tags: [subscription]
+      summary: Get subscription
+      operationId: getSubscription
+      responses:
+        "200":
+          description: Current org subscription
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Subscription"}}
+  /subscription/usage:
+    get:
+      tags: [subscription]
+      summary: Get usage
+      operationId: getUsage
+      responses:
+        "200":
+          description: Usage vs limits
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Usage"}}
+  /admin/plans:
+    get:
+      tags: [admin]
+      summary: List plans
+      operationId: listPlans
+      description: "Permission: platform.manage"
+      responses:
+        "200":
+          description: Plans
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {type: array, items: {$ref: "#/components/schemas/Plan"}}}
+  /admin/organizations/{orgId}/subscription:
+    parameters: [$ref: "#/components/parameters/OrgId"]
+    patch:
+      tags: [admin]
+      summary: Update organization subscription
+      operationId: updateOrganizationSubscription
+      description: "Permission: platform.manage"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateSubscriptionRequest"}
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Subscription"}}
+  /admin/system/status:
+    get:
+      tags: [admin]
+      summary: Get system status
+      operationId: getSystemStatus
+      description: "Owner M3. Permission: platform.manage"
+      responses:
+        "200":
+          description: Aggregated status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/SystemStatus"}}
+
+  # ---------------------------------------------------------------- audit
+  /audit-logs:
+    get:
+      tags: [audit]
+      summary: List audit logs
+      operationId: listAuditLogs
+      description: "Permission: audit.read"
+      parameters:
+      - $ref: "#/components/parameters/Limit"
+      - $ref: "#/components/parameters/Cursor"
+      - {name: action, in: query, schema: {type: string}}
+      - {name: actor_user_id, in: query, schema: {type: string, format: uuid}}
+      - {name: target_type, in: query, schema: {type: string}}
+      - {name: from_utc, in: query, schema: {type: string, format: date-time}}
+      - {name: to_utc, in: query, schema: {type: string, format: date-time}}
+      responses:
+        "200":
+          description: Audit entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/AuditLog"}}
+                  page: {$ref: "#/components/schemas/PageInfo"}
+
+  # ---------------------------------------------------------------- cameras
+  /cameras:
+    post:
+      tags: [cameras]
+      summary: Create camera
+      operationId: createCamera
+      description: "Permission: cameras.manage. Quota checked."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateCameraRequest"}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Camera"}}
+        "403": {$ref: "#/components/responses/Error"}
+    get:
+      tags: [cameras]
+      summary: List cameras
+      operationId: listCameras
+      parameters:
+      - $ref: "#/components/parameters/Limit"
+      - $ref: "#/components/parameters/Cursor"
+      - {name: status, in: query, schema: {$ref: "#/components/schemas/CameraStatus"}}
+      responses:
+        "200":
+          description: Cameras
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/Camera"}}
+                  page: {$ref: "#/components/schemas/PageInfo"}
+  /cameras/{cameraId}:
+    parameters: [$ref: "#/components/parameters/CameraId"]
+    get:
+      tags: [cameras]
+      summary: Get camera
+      operationId: getCamera
+      responses:
+        "200":
+          description: Camera
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Camera"}}
+        "404": {$ref: "#/components/responses/Error"}
+    patch:
+      tags: [cameras]
+      summary: Update camera
+      operationId: updateCamera
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateCameraRequest"}
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Camera"}}
+        "404": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [cameras]
+      summary: Delete camera
+      operationId: deleteCamera
+      responses:
+        "204": {description: Soft deleted}
+        "404": {$ref: "#/components/responses/Error"}
+
+  # ---------------------------------------------------------------- live camera (design: 11-live-event-detection.md)
+  /cameras/{cameraId}/stream:
+    parameters: [$ref: "#/components/parameters/CameraId"]
+    get:
+      tags: [cameras]
+      summary: Get live stream
+      operationId: getCameraStream
+      description: "Permission: cameras.read. 404 STREAM_NOT_CONFIGURED when none."
+      responses:
+        "200":
+          description: Stream. The RTSP URL is never returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/CameraStream"}}
+        "404": {$ref: "#/components/responses/Error"}
+    put:
+      tags: [cameras]
+      summary: Connect a live source
+      operationId: putCameraStream
+      description: "Permission: cameras.manage. rtsp_pull or push."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PutCameraStreamRequest"}
+      responses:
+        "200":
+          description: Connected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/CameraStream"}}
+        "400": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [cameras]
+      summary: Remove the live source
+      operationId: deleteCameraStream
+      description: "Permission: cameras.manage. Stops monitoring. Existing alerts stay."
+      responses:
+        "204": {description: Removed}
+  /cameras/{cameraId}/detection-rules:
+    parameters: [$ref: "#/components/parameters/CameraId"]
+    get:
+      tags: [cameras]
+      summary: List detection rules
+      operationId: listDetectionRules
+      description: "Permission: cameras.read. One rule per registry label."
+      responses:
+        "200":
+          description: Rules
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/DetectionRule"}}
+    put:
+      tags: [cameras]
+      summary: Update detection rules
+      operationId: updateDetectionRules
+      description: "Permission: cameras.manage. Only listed labels change."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rules]
+              properties:
+                rules: {type: array, items: {$ref: "#/components/schemas/DetectionRulePatch"}}
+      responses:
+        "200":
+          description: Full rule list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/DetectionRule"}}
+        "400": {$ref: "#/components/responses/Error"}
+  /cameras/{cameraId}/monitoring/start:
+    parameters: [$ref: "#/components/parameters/CameraId"]
+    post:
+      tags: [cameras]
+      summary: Start live detection
+      operationId: startMonitoring
+      description: "Permission: cameras.manage. Counts against plan max_live_streams."
+      responses:
+        "200":
+          description: Monitoring
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/CameraStream"}}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+  /cameras/{cameraId}/monitoring/stop:
+    parameters: [$ref: "#/components/parameters/CameraId"]
+    post:
+      tags: [cameras]
+      summary: Stop live detection
+      operationId: stopMonitoring
+      description: "Permission: cameras.manage. Closes open events."
+      responses:
+        "200":
+          description: Stopped
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/CameraStream"}}
+  /cameras/{cameraId}/live-view:
+    parameters: [$ref: "#/components/parameters/CameraId"]
+    post:
+      tags: [cameras]
+      summary: Get live view URLs
+      operationId: createLiveView
+      description: "Phase 2. Permission: live.view. URLs expire in 5 minutes. SCRUM-114."
+      responses:
+        "200":
+          description: Watch URLs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/LiveView"}}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+
+  # ---------------------------------------------------------------- videos
+  /videos/uploads:
+    post:
+      tags: [videos]
+      summary: Create upload
+      operationId: createUpload
+      description: "Permission: videos.upload. Step 1 of 3 of the upload flow."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateUploadRequest"}
+      responses:
+        "201":
+          description: Video reserved; PUT the bytes to `upload.url`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/CreateUploadResponse"}}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "413": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+  /videos/{videoId}/complete:
+    parameters:
+    - $ref: "#/components/parameters/VideoId"
+    - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      tags: [videos]
+      summary: Complete upload
+      operationId: completeUpload
+      description: "Step 3 of 3. Verifies the object and creates a processing job."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "200":
+          description: Upload confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/JobAccepted"}}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "410": {$ref: "#/components/responses/Error"}
+  /videos:
+    get:
+      tags: [videos]
+      summary: List videos
+      operationId: listVideos
+      parameters:
+      - $ref: "#/components/parameters/Limit"
+      - $ref: "#/components/parameters/Cursor"
+      - {name: camera_id, in: query, schema: {type: string, format: uuid}}
+      - {name: state, in: query, schema: {$ref: "#/components/schemas/VideoStatusEnum"}}
+      responses:
+        "200":
+          description: Videos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/Video"}}
+                  page: {$ref: "#/components/schemas/PageInfo"}
+  /videos/{videoId}:
+    parameters: [$ref: "#/components/parameters/VideoId"]
+    get:
+      tags: [videos]
+      summary: Get video
+      operationId: getVideo
+      responses:
+        "200":
+          description: Video
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Video"}}
+        "404": {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [videos]
+      summary: Delete video
+      operationId: deleteVideo
+      description: "Permission: videos.manage"
+      responses:
+        "204": {description: Soft deleted}
+        "404": {$ref: "#/components/responses/Error"}
+  /videos/{videoId}/status:
+    parameters: [$ref: "#/components/parameters/VideoId"]
+    get:
+      tags: [videos]
+      summary: Get video status
+      operationId: getVideoStatus
+      responses:
+        "200":
+          description: Processing progress
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/VideoProcessingStatus"}}
+        "404": {$ref: "#/components/responses/Error"}
+  /videos/{videoId}/playback-url:
+    parameters: [$ref: "#/components/parameters/VideoId"]
+    get:
+      tags: [videos]
+      summary: Get playback url
+      operationId: getPlaybackUrl
+      description: "Permission: media.playback"
+      responses:
+        "200":
+          description: Short-lived signed URL
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/SignedUrl"}}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /videos/{videoId}/reprocess:
+    parameters:
+    - $ref: "#/components/parameters/VideoId"
+    - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      tags: [videos]
+      summary: Reprocess video
+      operationId: reprocessVideo
+      description: "Phase 2. Permission: videos.manage. Allowed from ready or failed. SCRUM-123."
+      responses:
+        "202":
+          description: New job queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/JobAccepted"}}
+        "409": {$ref: "#/components/responses/Error"}
+
+  # ---------------------------------------------------------------- notifications
+  /notifications/stream:
+    get:
+      tags: [notifications]
+      summary: Notifications stream
+      operationId: notificationsStream
+      description: |
+        Phase 2. Server-Sent Events stream (text/event-stream).
+        Emits the alert.created event when a new alert is stored (SCRUM-91).
+        Phase 1 does not use this stream. Video status is GET /api/v1/videos/{videoId}/status.
+      responses:
+        "200":
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: {type: string}
+        "401": {$ref: "#/components/responses/Error"}
+
+  # ---------------------------------------------------------------- search
+  /search/vocabulary:
+    get:
+      tags: [search]
+      summary: Get vocabulary
+      operationId: getVocabulary
+      description: "Phase 2. SCRUM-124 returns { data: { labels } }."
+      responses:
+        "200":
+          description: Phase 2 label list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Vocabulary"}}
+  /search:
+    post:
+      tags: [search]
+      summary: Run search
+      operationId: runSearch
+      description: "Phase 1. Permission: search.run. Resolve the caller's authorized video scope before calling inference.
+        Drop hits outside that scope, assign rank in inference order starting at 1, and never expose score. Playback uses
+        PLAYBACK_PAD_MS=2000: start=max(0, match_start_ms-2000), end=min(duration_ms, match_end_ms+2000). Do not retry the
+        internal search POST."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SearchRequest"}
+      responses:
+        "200":
+          description: Search completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties: {data: {$ref: "#/components/schemas/SearchCreated"}}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        "504": {$ref: "#/components/responses/Error"}
+    get:
+      tags: [search]
+      summary: List search history
+      operationId: listSearchHistory
+      responses:
+        "200":
+          description: This organization's searches
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [items]
+                    properties:
+                      items: {type: array, items: {$ref: "#/components/schemas/SearchSummary"}}
+        "401": {$ref: "#/components/responses/Error"}
+      description: Phase 1. Lists only the caller organization's saved searches. This route reads saved rows and does 
+        not call inference.
+  /search/{searchId}:
+    parameters:
+    - {name: searchId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [search]
+      summary: Get search
+      operationId: getSearch
+      responses:
+        "200":
+          description: Stored search for this organization
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties: {data: {$ref: "#/components/schemas/SavedSearch"}}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+      description: Phase 1. Returns the saved search and its stored results. Does not call inference or recompute 
+        playback times. An unknown search or a search belonging to another organization returns 404.
+
+  # ---------------------------------------------------------------- clips
+  /search-results/{resultId}/clip:
+    parameters:
+    - {name: resultId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [clips]
+      summary: Request clip
+      operationId: requestClip
+      responses:
+        "200":
+          description: Clip already ready (cache hit)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/SignedClip"}}
+        "202":
+          description: Clip queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/ClipQueued"}}
+        "404": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+            example: {}
+      description: Phase 1. Requests a clip from the saved result. Uses the saved playback_start_ms and playback_end_ms 
+        unchanged; this route does not calculate or add a playback pad. A result from another organization returns 404.
+    get:
+      tags: [clips]
+      summary: Get clip
+      operationId: getClip
+      responses:
+        "200":
+          description: Current clip state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    oneOf:
+                    - $ref: "#/components/schemas/SignedClip"
+                    - $ref: "#/components/schemas/ClipQueued"
+        "404": {$ref: "#/components/responses/Error"}
+      description: Phase 1. Returns the same signed_clip or queued response shapes as the POST route.
+
+  # ---------------------------------------------------------------- cases (Phase 2, SCRUM-125)
+  /cases:
+    post:
+      tags: [cases]
+      summary: Create case
+      operationId: createCase
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateCaseRequest"}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Case'
+        '404':
+          $ref: '#/components/responses/Error'
+      description: "Phase 2. Permission: cases.write. Another organization's resources are not exposed."
+    get:
+      tags: [cases]
+      summary: List cases
+      operationId: listCases
+      parameters:
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/CaseStatus'
+      - name: priority
+        in: query
+        schema:
+          $ref: '#/components/schemas/CasePriority'
+      - name: assignee
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Cases
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - items
+                    - next_cursor
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Case'
+                      next_cursor:
+                        type: string
+                        nullable: true
+      description: Phase 2. Lists only cases accessible to the caller.
+  /cases/{caseId}:
+    parameters: [$ref: "#/components/parameters/CaseId"]
+    get:
+      tags: [cases]
+      summary: Get case
+      operationId: getCase
+      responses:
+        "200":
+          description: Case with items and notes
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - case
+                    - items
+                    - notes
+                    properties:
+                      case:
+                        $ref: '#/components/schemas/Case'
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CaseItem'
+                      notes:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CaseNote'
+        "404": {$ref: "#/components/responses/Error"}
+      description: Phase 2. Another organization's case returns 404.
+    patch:
+      tags: [cases]
+      summary: Update case
+      operationId: updateCase
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateCaseRequest"}
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Case'
+        "409": {$ref: "#/components/responses/Error"}
+        '404':
+          $ref: '#/components/responses/Error'
+      description: Phase 2. Any of title, description, priority, assignee_user_id, or status may be updated. 
+        status_reason is required when status is closed. Another organization's case returns 404. The contract does not 
+        add an unlisted status-transition matrix.
+  /cases/{caseId}/items:
+    parameters: [$ref: "#/components/parameters/CaseId"]
+    post:
+      tags: [cases]
+      summary: Add case item
+      operationId: addCaseItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AddCaseItemRequest"}
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseItem'
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+      description: Phase 2. Exactly one of search_result_id or alert_id must identify the source. The created case_item 
+        is an immutable snapshot of source ids, intervals, versions, and hashes at attachment time. Duplicate membership
+        returns 409 CASE_ITEM_EXISTS; inaccessible source resources return 404.
+  /cases/{caseId}/items/{itemId}:
+    parameters:
+    - $ref: "#/components/parameters/CaseId"
+    - {name: itemId, in: path, required: true, schema: {type: string, format: uuid}}
+    delete:
+      tags: [cases]
+      summary: Remove case item
+      operationId: removeCaseItem
+      responses:
+        "204": {description: Removed}
+        "404": {$ref: "#/components/responses/Error"}
+      description: Phase 2. Removes the case membership; the source evidence itself is kept.
+  /cases/{caseId}/notes:
+    parameters: [$ref: "#/components/parameters/CaseId"]
+    post:
+      tags: [cases]
+      summary: Add case note
+      operationId: addCaseNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCaseNoteRequest'
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseNote'
+  /cases/{caseId}/exports:
+    parameters:
+    - $ref: "#/components/parameters/CaseId"
+    - $ref: "#/components/parameters/IdempotencyKey"
+    post:
+      tags: [cases]
+      summary: Create case export
+      operationId: createCaseExport
+      description: "Phase 2. Permission: cases.export. Requires Idempotency-Key. Reusing a key with a different request returns
+        409 IDEMPOTENCY_KEY_REUSED. format is pdf, json_manifest, or media_bundle. Redacted and original media use separate
+        permissions. A reused key with a different request returns 409 IDEMPOTENCY_KEY_REUSED."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCaseExportRequest'
+      responses:
+        "202":
+          description: Export queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseExport'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /cases/{caseId}/exports/{exportId}:
+    parameters:
+    - $ref: "#/components/parameters/CaseId"
+    - {name: exportId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [cases]
+      summary: Get case export
+      operationId: getCaseExport
+      responses:
+        "200":
+          description: Export state
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaseExport'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  # ---------------------------------------------------------------- alerts (v1.1)
+  /alerts:
+    get:
+      tags: [alerts]
+      summary: List alerts
+      operationId: listAlerts
+      responses:
+        "200":
+          description: Alerts for this organization
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - items
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/NewAlert'
+        "401": {$ref: "#/components/responses/Error"}
+      description: Phase 1. Lists the alerts already inserted by SCRUM-90. This contract does not create alert rows.
+  /alerts/{alertId}:
+    parameters:
+    - {name: alertId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [alerts]
+      summary: Get alert
+      operationId: getAlert
+      responses:
+        "200":
+          description: Alert
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {data: {$ref: "#/components/schemas/Alert"}}
+      description: Phase 2. Returns one stored alert. An alert belonging to another organization returns 404.
+  /alerts/{alertId}/acknowledge:
+    parameters:
+    - {name: alertId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [alerts]
+      summary: Acknowledge alert
+      operationId: acknowledgeAlert
+      description: "Phase 2. Moves new to acknowledged, or new/acknowledged to dismissed. The request field is note; the response
+        field is status_note."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcknowledgeAlertRequest'
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcknowledgeAlertEnvelope'
+        "409":
+          $ref: '#/components/responses/Error'
+  /alerts/{alertId}/resolve:
+    parameters:
+    - {name: alertId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [alerts]
+      summary: Resolve alert
+      operationId: resolveAlert
+      description: "Phase 2. Resolve is allowed from new or acknowledged. An illegal move returns 409 INVALID_STATE_TRANSITION.
+        The request field is note; the response field is status_note."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveAlertRequest'
+      responses:
+        "200":
+          description: Resolved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResolveAlertEnvelope'
+        "409": {$ref: "#/components/responses/Error"}
+  /alerts/{alertId}/media:
+    parameters:
+    - {name: alertId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [alerts]
+      summary: Get alert snapshot and clip URLs
+      operationId: getAlertMedia
+      description: "Phase 2 route retained by SCRUM-126. The Jira contract does not define the response body fields; do not
+        treat snapshot or clip fields as approved by this contract."
+      responses:
+        "200":
+          description: Route reserved; response body is not specified by SCRUM-126.
+  /search/parse:
+    post:
+      tags:
+      - search
+      summary: Parse a search query
+      operationId: parseSearchQuery
+      description: Phase 2. SCRUM-64 to SCRUM-67. This route previews parsed text; it does not run a search.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchParseRequest'
+      responses:
+        '200':
+          description: Parsed query
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchParseEnvelope'
+  /search-results/{resultId}/feedback:
+    parameters:
+    - name: resultId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      tags:
+      - search
+      summary: Submit search-result feedback
+      operationId: submitSearchResultFeedback
+      description: Phase 2. SCRUM-84. Only a user who can access the saved result may submit feedback. Each submission 
+        by the same user creates a new revision; feedback does not update a model online.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchFeedbackRequest'
+      responses:
+        '201':
+          description: Feedback recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchFeedbackEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+  /cases/{caseId}/searches:
+    parameters:
+    - $ref: '#/components/parameters/CaseId'
+    post:
+      tags:
+      - cases
+      summary: Attach a saved search to a case
+      operationId: attachSearchToCase
+      description: Phase 2. A saved search may belong to multiple cases.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttachSearchToCaseRequest'
+      responses:
+        '201':
+          description: Search attached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachSearchToCaseEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+  /exports/{exportId}/download-url:
+    parameters:
+    - name: exportId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      tags:
+      - cases
+      summary: Renew an authorized export download URL
+      operationId: getExportDownloadUrl
+      description: Phase 2. Returns a short-lived signed URL only when the caller is authorized. Permanent object URLs 
+        are never exposed. A not-ready export returns 409 EXPORT_NOT_READY. A not-ready export returns 409 
+        EXPORT_NOT_READY.
+      responses:
+        '200':
+          description: Signed download URL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportDownloadUrlEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /webhook-subscriptions:
+    post:
+      tags:
+      - webhooks
+      summary: Create webhook subscription
+      operationId: createWebhookSubscription
+      description: 'Phase 2. Permission: integrations.manage. The signing_secret is returned once. Production endpoint_url
+        values must use HTTPS; reject loopback, link-local, and private IP ranges and re-resolve DNS at delivery time.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookSubscriptionCreateRequest'
+      responses:
+        '201':
+          description: Created; secret shown once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSubscriptionCreatedEnvelope'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    get:
+      tags:
+      - webhooks
+      summary: List webhook subscriptions
+      operationId: listWebhookSubscriptions
+      description: Phase 2. Does not return signing secrets.
+      responses:
+        '200':
+          description: Subscriptions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSubscriptionListEnvelope'
+  /webhook-subscriptions/{subscriptionId}:
+    parameters:
+    - &id001
+      name: subscriptionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      tags:
+      - webhooks
+      summary: Get webhook subscription
+      operationId: getWebhookSubscription
+      description: Phase 2. Does not return the signing secret.
+      responses:
+        '200':
+          description: Subscription
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSubscriptionEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags:
+      - webhooks
+      summary: Update webhook subscription
+      operationId: updateWebhookSubscription
+      description: Phase 2. Same fields as create plus enabled. Does not return the signing secret.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookSubscriptionUpdateRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSubscriptionEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags:
+      - webhooks
+      summary: Disable webhook subscription
+      operationId: disableWebhookSubscription
+      description: Phase 2. Disables the subscription; it does not delete delivery history.
+      responses:
+        '204':
+          description: Disabled
+        '404':
+          $ref: '#/components/responses/Error'
+  /webhook-subscriptions/{subscriptionId}/rotate-secret:
+    parameters:
+    - *id001
+    post:
+      tags:
+      - webhooks
+      summary: Rotate webhook signing secret
+      operationId: rotateWebhookSecret
+      description: Phase 2. The new signing_secret is returned once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+            example: {}
+      responses:
+        '200':
+          description: Rotated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSecretRotationEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+  /webhook-subscriptions/{subscriptionId}/test:
+    parameters:
+    - *id001
+    post:
+      tags:
+      - webhooks
+      summary: Queue webhook test delivery
+      operationId: testWebhookSubscription
+      description: Phase 2. Queues a test delivery to the configured destination.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+            example: {}
+      responses:
+        '202':
+          description: Test delivery queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookTestEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+  /webhook-subscriptions/{subscriptionId}/deliveries:
+    parameters:
+    - *id001
+    get:
+      tags:
+      - webhooks
+      summary: List webhook deliveries
+      operationId: listWebhookDeliveries
+      description: Phase 2. Delivery listing never exposes signing secrets or sensitive response bodies.
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+      - name: event_type
+        in: query
+        schema:
+          $ref: '#/components/schemas/WebhookEventType'
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Deliveries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveryListEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+  /webhook-deliveries/{deliveryId}:
+    parameters:
+    - &id002
+      name: deliveryId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      tags:
+      - webhooks
+      summary: Get webhook delivery
+      operationId: getWebhookDelivery
+      description: Phase 2. Returns delivery metadata and attempt timestamps/status codes, never sensitive response 
+        bodies.
+      responses:
+        '200':
+          description: Delivery and attempt history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookDeliveryDetailEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+  /webhook-deliveries/{deliveryId}/retry:
+    parameters:
+    - *id002
+    - $ref: '#/components/parameters/IdempotencyKey'
+    post:
+      tags:
+      - webhooks
+      summary: Retry webhook delivery
+      operationId: retryWebhookDelivery
+      description: Phase 2. Manual replay is idempotent. The delivery owner is SCRUM-91.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+            example: {}
+      responses:
+        '202':
+          description: Retry queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookRetryEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+
+  parameters:
+    Limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+    Cursor: {name: cursor, in: query, schema: {type: string}}
+    OrgId: {name: orgId, in: path, required: true, schema: {type: string, format: uuid}}
+    CameraId: {name: cameraId, in: path, required: true, schema: {type: string, format: uuid}}
+    VideoId: {name: videoId, in: path, required: true, schema: {type: string, format: uuid}}
+    CaseId: {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+
+  responses:
+    Error:
+      description: Error (see 05-error-codes.md)
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorResponse"}
+
+  schemas:
+    # ---------- common
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id, details]
+          properties:
+            code: {type: string, example: VIDEO_NOT_FOUND}
+            message: {type: string}
+            request_id: {type: string}
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: {type: string}
+                  issue: {type: string}
+    PageInfo:
+      type: object
+      required: [next_cursor, limit]
+      properties:
+        next_cursor: {type: string, nullable: true}
+        limit: {type: integer}
+    HealthResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            status: {type: string, enum: [ok, degraded, down]}
+            checks:
+              type: object
+              additionalProperties: {type: string, enum: [ok, down]}
+    UserRef:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        full_name: {type: string}
+    CameraRef:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        display_name: {type: string}
+    SignedUrl:
+      type: object
+      required: [url, expires_at]
+      properties:
+        url: {type: string, format: uri}
+        expires_at: {type: string, format: date-time}
+
+    # ---------- enums
+    OrgRole: {type: string, enum: [org_admin, investigator, auditor]}
+    MemberStatus: {type: string, enum: [active, disabled]}
+    Permission:
+      type: string
+      enum: [platform.manage, org.read, org.manage, members.manage, cameras.read, cameras.manage, videos.read, 
+          videos.upload, videos.manage, media.playback, live.view, search.run, cases.read, cases.write, cases.export, 
+          alerts.read, alerts.manage, audit.read]
+    CameraStatus: {type: string, enum: [active, disabled]}
+    VideoStatusEnum: {type: string, enum: [pending_dispatch, queued, running, ready, failed]}
+    CaseStatus: {type: string, enum: [open, in_review, resolved, closed]}
+    CasePriority: {type: string, enum: [low, medium, high]}
+    AlertStatus: {type: string, enum: [new, acknowledged, resolved, dismissed]}
+    StreamStatus: {type: string, enum: [idle, connecting, online, degraded, reconnecting, offline, error]}
+    StreamSource: {type: string, enum: [rtsp_pull, push]}
+    LiveEventLabelName: {type: string, enum: [fight, fall, running, crowd_formation, fire]}
+    PlanCode: {type: string, enum: [trial, standard, enterprise]}
+
+    # ---------- auth
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: {type: string, format: email}
+        password: {type: string, minLength: 1, maxLength: 200}
+    TokenResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          required: [access_token, token_type, expires_in]
+          properties:
+            access_token: {type: string}
+            token_type: {type: string, enum: [Bearer]}
+            expires_in: {type: integer, example: 900}
+    LoginResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          required: [access_token, token_type, expires_in, user]
+          properties:
+            access_token: {type: string}
+            token_type: {type: string, enum: [Bearer]}
+            expires_in: {type: integer, example: 900}
+            user: {$ref: "#/components/schemas/Me"}
+    Me:
+      type: object
+      required: [id, email, full_name, is_platform_admin, organization, role, permissions]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        full_name: {type: string}
+        is_platform_admin: {type: boolean}
+        organization:
+          type: object
+          nullable: true
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
+        role: {type: string, nullable: true, enum: [org_admin, investigator, auditor, null]}
+        permissions: {type: array, items: {$ref: "#/components/schemas/Permission"}}
+    AcceptInvitationRequest:
+      type: object
+      required: [token, full_name, password]
+      properties:
+        token: {type: string}
+        full_name: {type: string, minLength: 2, maxLength: 120}
+        password: {type: string, minLength: 10, maxLength: 200}
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password: {type: string}
+        new_password: {type: string, minLength: 10, maxLength: 200}
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email: {type: string, format: email}
+    ResetPasswordRequest:
+      type: object
+      required: [token, new_password]
+      properties:
+        token: {type: string}
+        new_password: {type: string, minLength: 10, maxLength: 200}
+    UpdateMeRequest:
+      type: object
+      properties:
+        full_name: {type: string, minLength: 2, maxLength: 120}
+
+    # ---------- organizations
+    Organization:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        slug: {type: string}
+        status: {type: string, enum: [active, suspended]}
+        plan_code: {$ref: "#/components/schemas/PlanCode"}
+        member_count: {type: integer}
+        created_at: {type: string, format: date-time}
+    CreateOrganizationRequest:
+      type: object
+      required: [name, plan_code, admin_email]
+      properties:
+        name: {type: string, minLength: 2, maxLength: 120}
+        plan_code: {$ref: "#/components/schemas/PlanCode"}
+        admin_email: {type: string, format: email}
+    Member:
+      type: object
+      properties:
+        id: {type: string, format: uuid, description: membership id}
+        user_id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        full_name: {type: string}
+        role: {$ref: "#/components/schemas/OrgRole"}
+        status: {$ref: "#/components/schemas/MemberStatus"}
+        last_login_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
+    CreateInvitationRequest:
+      type: object
+      required: [email, role]
+      properties:
+        email: {type: string, format: email}
+        role: {$ref: "#/components/schemas/OrgRole"}
+    Invitation:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        role: {$ref: "#/components/schemas/OrgRole"}
+        expires_at: {type: string, format: date-time}
+        invite_url: {type: string, nullable: true, description: "Development only"}
+    UpdateMemberRequest:
+      type: object
+      properties:
+        role: {$ref: "#/components/schemas/OrgRole"}
+        status: {$ref: "#/components/schemas/MemberStatus"}
+
+    # ---------- subscription
+    Plan:
+      type: object
+      properties:
+        code: {$ref: "#/components/schemas/PlanCode"}
+        name: {type: string}
+        max_cameras: {type: integer}
+        max_members: {type: integer}
+        max_storage_gb: {type: integer}
+        max_upload_size_mb: {type: integer}
+        max_searches_per_day: {type: integer}
+        max_live_streams: {type: integer}
+    Subscription:
+      type: object
+      properties:
+        plan: {$ref: "#/components/schemas/Plan"}
+        status: {type: string, enum: [active, suspended, expired]}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time, nullable: true}
+    UsageCounter:
+      type: object
+      properties:
+        used: {type: integer}
+        limit: {type: integer}
+    Usage:
+      type: object
+      properties:
+        cameras: {$ref: "#/components/schemas/UsageCounter"}
+        members: {$ref: "#/components/schemas/UsageCounter"}
+        storage_bytes: {$ref: "#/components/schemas/UsageCounter"}
+        searches_today: {$ref: "#/components/schemas/UsageCounter"}
+        live_streams: {$ref: "#/components/schemas/UsageCounter"}
+    UpdateSubscriptionRequest:
+      type: object
+      properties:
+        plan_code: {$ref: "#/components/schemas/PlanCode"}
+        status: {type: string, enum: [active, suspended, expired]}
+        ends_at: {type: string, format: date-time, nullable: true}
+    SystemStatus:
+      type: object
+      properties:
+        backend:
+          type: object
+          properties:
+            status: {type: string}
+            version: {type: string}
+        inference:
+          type: object
+          properties:
+            status: {type: string, enum: [ok, degraded, down]}
+            pipeline_version: {type: string}
+            queue_depth: {type: object, additionalProperties: {type: integer}}
+            workers_online: {type: integer}
+        videos:
+          type: object
+          properties:
+            processing: {type: integer}
+            queued: {type: integer}
+            failed_last_24h: {type: integer}
+            ready: {type: integer}
+
+    # ---------- audit
+    AuditLog:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        occurred_at: {type: string, format: date-time}
+        actor:
+          type: object
+          properties:
+            type: {type: string, enum: [user, service, system]}
+            user_id: {type: string, format: uuid, nullable: true}
+            email: {type: string, nullable: true}
+        action: {type: string, example: search.executed}
+        target_type: {type: string, nullable: true}
+        target_id: {type: string, nullable: true}
+        request_id: {type: string, nullable: true}
+        metadata: {type: object, additionalProperties: true}
+
+    # ---------- cameras
+    Camera:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        display_name: {type: string}
+        description: {type: string, nullable: true}
+        location_label: {type: string, nullable: true}
+        status: {$ref: "#/components/schemas/CameraStatus"}
+        resolution_width: {type: integer, nullable: true}
+        resolution_height: {type: integer, nullable: true}
+        video_count: {type: integer}
+        live:
+          type: object
+          nullable: true
+          allOf: [$ref: "#/components/schemas/CameraLive"]
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    CreateCameraRequest:
+      type: object
+      required: [display_name]
+      properties:
+        display_name: {type: string, minLength: 1, maxLength: 120}
+        description: {type: string, nullable: true, maxLength: 1000}
+        location_label: {type: string, nullable: true, maxLength: 200}
+        resolution_width: {type: integer, nullable: true, minimum: 1}
+        resolution_height: {type: integer, nullable: true, minimum: 1}
+    UpdateCameraRequest:
+      type: object
+      properties:
+        display_name: {type: string, minLength: 1, maxLength: 120}
+        description: {type: string, nullable: true}
+        location_label: {type: string, nullable: true}
+        resolution_width: {type: integer, nullable: true}
+        resolution_height: {type: integer, nullable: true}
+        status: {$ref: "#/components/schemas/CameraStatus"}
+    CameraLive:
+      type: object
+      properties:
+        source_type: {$ref: "#/components/schemas/StreamSource"}
+        monitoring: {type: boolean}
+        stream_status: {$ref: "#/components/schemas/StreamStatus"}
+        last_frame_at: {type: string, format: date-time, nullable: true}
+    CameraStream:
+      type: object
+      required: [camera_id, mode, config_version, monitoring, rules]
+      properties:
+        camera_id: {type: string, format: uuid}
+        mode: {$ref: "#/components/schemas/StreamSource"}
+        rtsp_url: {type: string, nullable: true}
+        config_version: {type: integer}
+        monitoring: {type: string, enum: [on, off]}
+        rules: {type: array, items: {$ref: "#/components/schemas/DetectionRule"}}
+    PutCameraStreamRequest:
+      type: object
+      required: [mode, config_version, monitoring, rules]
+      properties:
+        mode: {$ref: "#/components/schemas/StreamSource"}
+        rtsp_url: {type: string, nullable: true}
+        config_version: {type: integer}
+        monitoring: {type: string, enum: [on, off]}
+        rules: {type: array, items: {$ref: "#/components/schemas/DetectionRule"}}
+    DetectionRule:
+      type: object
+      required: [label, min_score, min_duration_ms, cooldown_s]
+      properties:
+        label: {$ref: "#/components/schemas/LiveEventLabelName"}
+        min_score: {type: number, minimum: 0, maximum: 1}
+        min_duration_ms: {type: integer, minimum: 0}
+        cooldown_s: {type: integer, minimum: 0}
+    DetectionRulePatch:
+      type: object
+      required: [label, min_score, min_duration_ms, cooldown_s]
+      properties:
+        label: {$ref: "#/components/schemas/LiveEventLabelName"}
+        min_score: {type: number, minimum: 0, maximum: 1}
+        min_duration_ms: {type: integer, minimum: 0}
+        cooldown_s: {type: integer, minimum: 0}
+    LiveView:
+      type: object
+      properties:
+        webrtc_url: {type: string}
+        hls_url: {type: string}
+        expires_at: {type: string, format: date-time}
+
+    # ---------- videos
+    Video:
+      type: object
+      required: [id, camera_id, filename, content_type, size_bytes, state]
+      properties:
+        id: {type: string, format: uuid}
+        camera_id: {type: string, format: uuid}
+        filename: {type: string}
+        content_type: {type: string}
+        size_bytes: {type: integer, format: int64}
+        recorded_start_utc: {type: string, format: date-time, nullable: true}
+        state: {$ref: "#/components/schemas/VideoStatusEnum"}
+        media_info:
+          type: object
+          nullable: true
+          properties:
+            duration_ms: {type: integer}
+            width: {type: integer}
+            height: {type: integer}
+            fps: {type: number}
+            codec: {type: string}
+    CreateUploadRequest:
+      type: object
+      required: [camera_id, filename, content_type, size_bytes]
+      properties:
+        camera_id: {type: string, format: uuid}
+        filename: {type: string, minLength: 1, maxLength: 255}
+        content_type: {type: string, enum: [video/mp4, video/quicktime, video/x-matroska, video/x-msvideo]}
+        size_bytes: {type: integer, format: int64, minimum: 1}
+        sha256: {type: string, nullable: true, pattern: "^[a-f0-9]{64}$"}
+        recorded_start_utc: {type: string, format: date-time, nullable: true}
+    CreateUploadResponse:
+      type: object
+      properties:
+        video_id: {type: string, format: uuid}
+        state: {type: string, enum: [pending_dispatch]}
+        upload:
+          type: object
+          properties:
+            method: {type: string, enum: [PUT]}
+            url: {type: string, format: uri}
+            headers: {type: object, additionalProperties: {type: string}}
+            expires_at: {type: string, format: date-time}
+    JobAccepted:
+      type: object
+      required: [job_id, video_id, state]
+      properties:
+        video_id: {type: string, format: uuid}
+        job_id: {type: string, format: uuid}
+        state: {$ref: "#/components/schemas/VideoStatusEnum"}
+    VideoProcessingStatus:
+      type: object
+      required: [video_id, state]
+      properties:
+        video_id: {type: string, format: uuid}
+        state: {$ref: "#/components/schemas/VideoStatusEnum"}
+        media_info:
+          type: object
+          nullable: true
+          properties:
+            duration_ms: {type: integer}
+            width: {type: integer}
+            height: {type: integer}
+            fps: {type: number}
+            codec: {type: string}
+
+    # ---------- search
+    Vocabulary:
+      type: object
+      required: [labels]
+      properties:
+        labels: {type: array, items: {type: string}}
+    SearchRequest:
+      type: object
+      required: [query_text, identity_reference]
+      properties:
+        query_text:
+          type: string
+          minLength: 1
+          maxLength: 500
+
+        video_ids:
+          type: array
+          nullable: true
+          items:
+            type: string
+            format: uuid
+
+        camera_ids:
+          type: array
+          nullable: true
+          items:
+            type: string
+            format: uuid
+
+        identity_reference:
+          type: object
+          nullable: true
+          enum: [null]
+          description: Must be present and null in Phase 1.
+
+        limit:
+          type: integer
+          minimum: 1
+          default: 10
+    SearchResult:
+      type: object
+      required: [result_id, video_id, match_start_ms, match_end_ms, playback_start_ms, playback_end_ms, rank]
+      properties:
+        result_id: {type: string, format: uuid}
+        video_id: {type: string, format: uuid}
+        match_start_ms: {type: integer}
+        match_end_ms: {type: integer}
+        playback_start_ms: {type: integer, description: 'max(0, match_start_ms - 2000).'}
+        playback_end_ms: {type: integer, description: 'min(duration_ms, match_end_ms + 2000).'}
+        rank: {type: integer, minimum: 1, description: One-based order from the inference hit list after unauthorized 
+            hits are dropped.}
+      description: Public result. Deliberately excludes search_id, organization_id, query_text, created_at, and score. 
+        Playback values are computed by SCRUM-69 using PLAYBACK_PAD_MS=2000 and clamped to the video duration.
+      additionalProperties: false
+    SearchCreated:
+      type: object
+      required: [search_id, results]
+      properties:
+        search_id: {type: string, format: uuid}
+        results: {type: array, items: {$ref: "#/components/schemas/SearchResult"}}
+    SavedSearch:
+      type: object
+      required: [search_id, query_text, results]
+      properties:
+        search_id: {type: string, format: uuid}
+        query_text: {type: string}
+        results: {type: array, items: {$ref: "#/components/schemas/SearchResult"}}
+    SearchSummary:
+      type: object
+      required: [search_id, query_text, created_at]
+      properties:
+        search_id: {type: string, format: uuid}
+        query_text: {type: string}
+        created_at: {type: string, format: date-time}
+
+    # ---------- clips
+    SignedClip:
+      type: object
+      required: [url, expires_at]
+      properties:
+        url: {type: string}
+        expires_at: {type: string, format: date-time}
+    ClipQueued:
+      type: object
+      required: [clip_job_id, state]
+      properties:
+        clip_job_id: {type: string, format: uuid}
+        state: {type: string, enum: [queued]}
+
+    # ---------- cases
+    Case:
+      type: object
+      required:
+      - case_id
+      - title
+      - description
+      - priority
+      - status
+      - assignee_user_id
+      - created_at
+      properties:
+        case_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/CasePriority'
+        status:
+          $ref: '#/components/schemas/CaseStatus'
+        assignee_user_id:
+          type: string
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    CaseItem:
+      type: object
+      description: Immutable snapshot of source ids, intervals, pipeline version, and source hashes at attachment time. 
+        The response fields are exactly the SCRUM-125 case_item fields.
+      required:
+      - item_id
+      - case_id
+      - source
+      - source_id
+      - video_id
+      - match_start_ms
+      - match_end_ms
+      - playback_start_ms
+      - playback_end_ms
+      - pipeline_version
+      - note
+      - attached_at
+      properties:
+        item_id:
+          type: string
+          format: uuid
+        case_id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum:
+          - search_result
+          - alert
+        source_id:
+          type: string
+          format: uuid
+        video_id:
+          type: string
+          format: uuid
+        match_start_ms:
+          type: integer
+          minimum: 0
+        match_end_ms:
+          type: integer
+          minimum: 0
+        playback_start_ms:
+          type: integer
+          minimum: 0
+        playback_end_ms:
+          type: integer
+          minimum: 0
+        pipeline_version:
+          type: string
+        note:
+          type: string
+          nullable: true
+        attached_at:
+          type: string
+          format: date-time
+    CaseNote:
+      type: object
+      required:
+      - note_id
+      - body
+      - author_user_id
+      - created_at
+      properties:
+        note_id:
+          type: string
+          format: uuid
+        body:
+          type: string
+        author_user_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    CaseDetail:
+      type: object
+      required:
+      - case
+      - items
+      - notes
+      properties:
+        case:
+          $ref: '#/components/schemas/Case'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseItem'
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseNote'
+    CreateCaseRequest:
+      type: object
+      required:
+      - title
+      - description
+      - priority
+      - assignee_user_id
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 5000
+        priority:
+          $ref: '#/components/schemas/CasePriority'
+        assignee_user_id:
+          type: string
+          format: uuid
+          nullable: true
+    UpdateCaseRequest:
+      type: object
+      description: Any listed field may be updated. status_reason is required when status is closed. The Jira 
+        description does not define any additional case status transition matrix.
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 5000
+        priority:
+          $ref: '#/components/schemas/CasePriority'
+        assignee_user_id:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          $ref: '#/components/schemas/CaseStatus'
+        status_reason:
+          type: string
+          maxLength: 1000
+      allOf:
+      - oneOf:
+        - not:
+            required:
+            - status
+        - required:
+          - status
+          - status_reason
+          properties:
+            status:
+              type: string
+              enum:
+              - closed
+        - required:
+          - status
+          properties:
+            status:
+              type: string
+              enum:
+              - open
+              - in_review
+              - resolved
+    AddCaseItemRequest:
+      type: object
+      description: Exactly one of search_result_id or alert_id must be non-null.
+      required:
+      - search_result_id
+      - alert_id
+      properties:
+        search_result_id:
+          type: string
+          format: uuid
+          nullable: true
+        alert_id:
+          type: string
+          format: uuid
+          nullable: true
+        note:
+          type: string
+          nullable: true
+          maxLength: 2000
+      allOf:
+      - anyOf:
+        - required:
+          - search_result_id
+          properties:
+            search_result_id:
+              type: string
+        - required:
+          - alert_id
+          properties:
+            alert_id:
+              type: string
+      - not:
+          allOf:
+          - required:
+            - search_result_id
+            properties:
+              search_result_id:
+                type: string
+          - required:
+            - alert_id
+            properties:
+              alert_id:
+                type: string
+    CaseExport:
+      type: object
+      required:
+      - export_id
+      - case_id
+      - format
+      - state
+      - download_url
+      - expires_at
+      properties:
+        export_id:
+          type: string
+          format: uuid
+        case_id:
+          type: string
+          format: uuid
+        format:
+          type: string
+          enum:
+          - pdf
+          - json_manifest
+          - media_bundle
+        state:
+          type: string
+          enum:
+          - queued
+          - processing
+          - ready
+          - failed
+        download_url:
+          type: string
+          format: uri
+          nullable: true
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    # ---------- alerts (live detection; footage reuses this schema)
+      description: Export includes an audit manifest. download_url is null until ready; permanent object URLs are never 
+        exposed.
+    Alert:
+      type: object
+      description: Stored alert object. Phase 1 alerts are created with status new.
+      required:
+      - alert_id
+      - camera_id
+      - organization_id
+      - label
+      - external_event_id
+      - opened_at
+      - status
+      properties:
+        alert_id:
+          type: string
+          format: uuid
+        camera_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        label:
+          $ref: '#/components/schemas/LiveEventLabelName'
+        external_event_id:
+          type: string
+        opened_at:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/AlertStatus'
+      additionalProperties: false
+    NewAlert:
+      type: object
+      description: Exact Phase 1 alert returned by GET /alerts.
+      required:
+      - alert_id
+      - camera_id
+      - organization_id
+      - label
+      - external_event_id
+      - opened_at
+      - status
+      properties:
+        alert_id:
+          type: string
+          format: uuid
+        camera_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        label:
+          $ref: '#/components/schemas/LiveEventLabelName'
+        external_event_id:
+          type: string
+        opened_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - new
+      additionalProperties: false
+    AcknowledgeAlertRequest:
+      type: object
+      required:
+      - status
+      - note
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+          - acknowledged
+          - dismissed
+        note:
+          type: string
+          nullable: true
+    ResolveAlertRequest:
+      type: object
+      required:
+      - note
+      additionalProperties: false
+      properties:
+        note:
+          type: string
+          nullable: true
+    AcknowledgeAlertEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - alert_id
+          - status
+          - status_note
+          - acknowledged_at
+          additionalProperties: false
+          properties:
+            alert_id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum:
+              - acknowledged
+              - dismissed
+            status_note:
+              type: string
+              nullable: true
+            acknowledged_at:
+              type: string
+              format: date-time
+    ResolveAlertEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - alert_id
+          - status
+          - status_note
+          - resolved_at
+          additionalProperties: false
+          properties:
+            alert_id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum:
+              - resolved
+            status_note:
+              type: string
+              nullable: true
+            resolved_at:
+              type: string
+              format: date-time
+    SearchParseRequest:
+      type: object
+      required:
+      - query_text
+      additionalProperties: false
+      properties:
+        query_text:
+          type: string
+          minLength: 1
+    SearchParseEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - query_text
+          - time_range
+          - camera_ids
+          - unknown_terms
+          properties:
+            query_text:
+              type: string
+            time_range:
+              type: object
+              nullable: true
+              required:
+              - start_utc
+              - end_utc
+              properties:
+                start_utc:
+                  type: string
+                  format: date-time
+                end_utc:
+                  type: string
+                  format: date-time
+            camera_ids:
+              type: array
+              items:
+                type: string
+                format: uuid
+            unknown_terms:
+              type: array
+              items:
+                type: string
+    SearchFeedbackRequest:
+      type: object
+      required:
+      - label
+      - reason
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+          enum:
+          - relevant
+          - not_relevant
+        reason:
+          type: string
+          nullable: true
+    SearchFeedbackEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - feedback_id
+          - result_id
+          - label
+          - reason
+          - revision
+          - created_at
+          properties:
+            feedback_id:
+              type: string
+              format: uuid
+            result_id:
+              type: string
+              format: uuid
+            label:
+              type: string
+              enum:
+              - relevant
+              - not_relevant
+            reason:
+              type: string
+              nullable: true
+            revision:
+              type: integer
+              minimum: 1
+            created_at:
+              type: string
+              format: date-time
+    CreateCaseNoteRequest:
+      type: object
+      required:
+      - body
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+    AttachSearchToCaseRequest:
+      type: object
+      required:
+      - search_id
+      additionalProperties: false
+      properties:
+        search_id:
+          type: string
+          format: uuid
+    AttachSearchToCaseEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - case_id
+          - search_id
+          - attached_at
+          properties:
+            case_id:
+              type: string
+              format: uuid
+            search_id:
+              type: string
+              format: uuid
+            attached_at:
+              type: string
+              format: date-time
+    CreateCaseExportRequest:
+      type: object
+      required:
+      - format
+      - redacted
+      properties:
+        format:
+          type: string
+          enum:
+          - pdf
+          - json_manifest
+          - media_bundle
+        redacted:
+          type: boolean
+      description: Redacted and original media require separate permissions.
+    ExportDownloadUrlEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - url
+          - expires_at
+          properties:
+            url:
+              type: string
+              format: uri
+            expires_at:
+              type: string
+              format: date-time
+    WebhookEventType:
+      type: string
+      enum:
+      - alert.opened.v1
+      - alert.updated.v1
+      - alert.resolved.v1
+      - alert.retracted.v1
+    WebhookSubscriptionCreateRequest:
+      type: object
+      required:
+      - endpoint_url
+      - event_types
+      - camera_ids
+      - include_media
+      - timeout_ms
+      - max_attempts
+      properties:
+        endpoint_url:
+          type: string
+          format: uri
+          description: HTTPS in production; subject to SSRF validation.
+        event_types:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/WebhookEventType'
+        camera_ids:
+          type: array
+          nullable: true
+          items:
+            type: string
+            format: uuid
+        include_media:
+          type: boolean
+        timeout_ms:
+          type: integer
+          minimum: 1
+        max_attempts:
+          type: integer
+          minimum: 1
+    WebhookSubscriptionUpdateRequest:
+      type: object
+      required:
+      - endpoint_url
+      - event_types
+      - camera_ids
+      - include_media
+      - timeout_ms
+      - max_attempts
+      - enabled
+      properties:
+        endpoint_url:
+          type: string
+          format: uri
+          description: HTTPS in production; subject to SSRF validation.
+        event_types:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/WebhookEventType'
+        camera_ids:
+          type: array
+          nullable: true
+          items:
+            type: string
+            format: uuid
+        include_media:
+          type: boolean
+        timeout_ms:
+          type: integer
+          minimum: 1
+        max_attempts:
+          type: integer
+          minimum: 1
+        enabled:
+          type: boolean
+    WebhookSubscription:
+      type: object
+      required:
+      - subscription_id
+      - endpoint_url
+      - event_types
+      - enabled
+      properties:
+        subscription_id:
+          type: string
+          format: uuid
+        endpoint_url:
+          type: string
+          format: uri
+        event_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/WebhookEventType'
+        camera_ids:
+          type: array
+          nullable: true
+          items:
+            type: string
+            format: uuid
+        include_media:
+          type: boolean
+        timeout_ms:
+          type: integer
+        max_attempts:
+          type: integer
+        enabled:
+          type: boolean
+    WebhookSubscriptionCreated:
+      allOf:
+      - $ref: '#/components/schemas/WebhookSubscription'
+      - type: object
+        required:
+        - signing_secret
+        properties:
+          signing_secret:
+            type: string
+    WebhookSubscriptionEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          $ref: '#/components/schemas/WebhookSubscription'
+    WebhookSubscriptionCreatedEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          $ref: '#/components/schemas/WebhookSubscriptionCreated'
+    WebhookSubscriptionListEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/WebhookSubscription'
+    WebhookSecretRotationEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - signing_secret
+          - previous_valid_until
+          properties:
+            signing_secret:
+              type: string
+            previous_valid_until:
+              type: string
+              format: date-time
+    WebhookTestEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - delivery_id
+          properties:
+            delivery_id:
+              type: string
+              format: uuid
+    WebhookDelivery:
+      type: object
+      required:
+      - delivery_id
+      - event_id
+      - event_type
+      - status
+      - attempts
+      - last_http_status
+      - last_attempt_at
+      properties:
+        delivery_id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+        event_type:
+          $ref: '#/components/schemas/WebhookEventType'
+        status:
+          type: string
+        attempts:
+          type: integer
+          minimum: 0
+        last_http_status:
+          type: integer
+          nullable: true
+        last_attempt_at:
+          type: string
+          format: date-time
+          nullable: true
+    WebhookAttempt:
+      type: object
+      required:
+      - at
+      - http_status
+      properties:
+        at:
+          type: string
+          format: date-time
+        http_status:
+          type: integer
+    WebhookDeliveryDetail:
+      allOf:
+      - $ref: '#/components/schemas/WebhookDelivery'
+      - type: object
+        required:
+        - attempt_history
+        properties:
+          attempt_history:
+            type: array
+            items:
+              $ref: '#/components/schemas/WebhookAttempt'
+    WebhookDeliveryListEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - items
+          - next_cursor
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/WebhookDelivery'
+            next_cursor:
+              type: string
+              nullable: true
+    WebhookDeliveryDetailEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          $ref: '#/components/schemas/WebhookDeliveryDetail'
+    WebhookRetryEnvelope:
+      type: object
+      required:
+      - data
+      properties:
+        data:
+          type: object
+          required:
+          - delivery_id
+          - status
+          properties:
+            delivery_id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum:
+              - pending
+    WebhookEvent:
+      type: object
+      description: Outbound signed event sent by NestJS to the configured endpoint_url.
+      required:
+      - event_id
+      - event_type
+      - occurred_at
+      - alert
+      properties:
+        event_id:
+          type: string
+          format: uuid
+          description: One logical event_id is reused across retries.
+        event_type:
+          $ref: '#/components/schemas/WebhookEventType'
+        occurred_at:
+          type: string
+          format: date-time
+        alert:
+          $ref: '#/components/schemas/Alert'

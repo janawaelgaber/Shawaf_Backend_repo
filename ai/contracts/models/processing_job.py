@@ -3,12 +3,20 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+
+
+class PipelineVersion(StrEnum):
+    v1 = 'v1'
 
 
 class ProcessingJobRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
     job_id: UUID
     organization_id: UUID
     video_id: UUID
@@ -16,7 +24,7 @@ class ProcessingJobRequest(BaseModel):
     media_ref: str
     content_type: str
     size_bytes: int
-    recorded_start_utc: AwareDatetime | None = None
-    pipeline_version: str
+    recorded_start_utc: AwareDatetime | None
+    pipeline_version: PipelineVersion
     attempt: int = Field(..., ge=1)
     requested_at: AwareDatetime

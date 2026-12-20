@@ -62,6 +62,7 @@ test('search sends only permitted ready videos and stores ranked hits without sc
   t.after(() => app.close());
   app.use((request, _response, next) => {
     if (request.headers.authorization === 'Bearer search-test-session') request.cameraScope = scope;
+    if (request.headers.authorization === 'Bearer foreign-test-session') request.cameraScope = { organization_id: foreignOrgId, camera_ids: [foreignCamera] };
     next();
   });
   app.useGlobalFilters(new ShawafExceptionFilter());
@@ -113,7 +114,9 @@ test('search sends only permitted ready videos and stores ranked hits without sc
   });
 
   assert.equal((await post(request, { 'content-type': 'application/json' })).status, 401);
-  assert.equal((await fetch(url, { headers })).status, 404);
+  const initialList = await fetch(url, { headers });
+  assert.equal(initialList.status, 200);
+  assert.deepEqual(await initialList.json(), { data: { items: [] } });
   const forbidden = await post({ ...request, camera_ids: [foreignCamera] });
   assert.equal(forbidden.status, 404);
   assert.equal((await forbidden.json()).error.code, 'CAMERA_NOT_FOUND');
@@ -149,12 +152,31 @@ test('search sends only permitted ready videos and stores ranked hits without sc
     playbackEndMs: result.playback_end_ms, rank: result.rank,
   })));
 
+  // SCRUM-77: reopen the exact persisted moments without doing new inference or inserts.
+  const list = await fetch(url, { headers });
+  assert.equal(list.status, 200);
+  assert.deepEqual((await list.json()).data.items, [{
+    search_id: searchId, query_text: request.query_text, created_at: stored.createdAt.toISOString(),
+  }]);
+  const saved = await fetch(url + '/' + searchId, { headers });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(await saved.json(), { data: { search_id: searchId, query_text: request.query_text, results } });
+  const foreignSaved = await fetch(url + '/' + searchId, { headers: { authorization: 'Bearer foreign-test-session' } });
+  assert.equal(foreignSaved.status, 404);
+  assert.equal((await fetch(url + '/' + randomUUID(), { headers })).status, 404);
+  assert.equal((await fetch(url + '/' + searchId)).status, 401);
+  assert.equal(outbound.length, 1);
+  assert.equal(await database.searchQuery.count({ where: { organizationId } }), 1);
+
   const empty = await post({ ...request, video_ids: [foreign] });
   assert.equal(empty.status, 200);
   const emptySearch = (await empty.json()).data;
   assert.deepEqual(emptySearch.results, []);
   assert.equal(outbound.length, 1);
   assert.equal(await database.searchResult.count({ where: { searchId: emptySearch.search_id } }), 0);
+  const reopenedEmpty = await fetch(url + '/' + emptySearch.search_id, { headers });
+  assert.deepEqual((await reopenedEmpty.json()).data.results, []);
+  assert.equal(outbound.length, 1);
   assert.equal(await database.searchQuery.count({ where: { searchId: emptySearch.search_id } }), 1);
 
   inferenceUnavailable = true;

@@ -1,0 +1,274 @@
+openapi: 3.0.3
+info:
+  license: {name: Proprietary - SHAWAF graduation project}
+  title: SHAWAF Internal Callback API (NestJS)
+  version: 1.0.0
+  description: |-
+    Callbacks on the NestJS backend, sent by the Python callbacks worker. Bodies match SCRUM-129 and SCRUM-130. None includes processing_run_id. Every success response is { data: { accepted, duplicate } }. A repeated sequence is acknowledged as a duplicate and is not applied twice.
+servers:
+- url: http://backend:4000/internal/v1
+security:
+- shawafService: []
+  shawafTimestamp: []
+  hmac: []
+  requestId: []
+paths:
+  /processing-jobs/{jobId}/progress:
+    parameters:
+    - $ref: "#/components/parameters/JobId"
+    post:
+      summary: Processing progress
+      operationId: callbackJobProgress
+      x-phase: 1
+      description: SCRUM-129. Progress does not mark the video ready. stage is probe or index. A repeated sequence 
+        returns the same callback receipt with duplicate=true and is not applied twice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProgressCallback"}
+      responses:
+        "200": {$ref: "#/components/responses/Ack"}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /processing-jobs/{jobId}/completed:
+    parameters:
+    - $ref: "#/components/parameters/JobId"
+    post:
+      summary: Processing completed
+      operationId: callbackJobCompleted
+      x-phase: 1
+      description: SCRUM-129. media_info has duration_ms, width, height, fps, and codec. A repeated sequence returns the
+        same callback receipt with duplicate=true and is not applied twice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CompletedCallback"}
+      responses:
+        "200": {$ref: "#/components/responses/Ack"}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /processing-jobs/{jobId}/failed:
+    parameters:
+    - $ref: "#/components/parameters/JobId"
+    post:
+      summary: Processing failed
+      operationId: callbackJobFailed
+      x-phase: 1
+      description: SCRUM-129. failed_stage is probe or index. error is a string. A repeated sequence returns the same 
+        callback receipt with duplicate=true and is not applied twice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FailedCallback"}
+      responses:
+        "200": {$ref: "#/components/responses/Ack"}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+  /clip-jobs/{clipJobId}/status:
+    parameters:
+    - $ref: "#/components/parameters/ClipJobId"
+    post:
+      summary: Clip status
+      operationId: callbackClipStatus
+      x-phase: 1
+      description: SCRUM-129. state is ready or failed. clip_ref is required and is null when failed. There is no 
+        sent_at field. A repeated sequence returns the same callback receipt with duplicate=true and is not applied 
+        twice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ClipStatusCallback"}
+      responses:
+        "200": {$ref: "#/components/responses/Ack"}
+        "401": {$ref: "#/components/responses/Error"}
+  /live-events:
+    post:
+      summary: Live event
+      operationId: callbackLiveEvent
+      x-phase: 1
+      description: |-
+        SCRUM-129 and SCRUM-117. organization_id is in the body and must match the stored camera.
+        The status code used when it does not match is not named.
+         A repeated sequence returns the same callback receipt with duplicate=true and is not applied twice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/LiveEventCallback"}
+      responses:
+        "200": {$ref: "#/components/responses/Ack"}
+        "401": {$ref: "#/components/responses/Error"}
+  /live-events/{externalEventId}/updates:
+    parameters:
+    - $ref: "#/components/parameters/ExternalEventId"
+    post:
+      summary: Live event media update
+      operationId: callbackLiveEventUpdate
+      x-phase: 2
+      description: Phase 2, SCRUM-120. Not required for the Phase 1 alert. A repeated sequence returns the same callback
+        receipt with duplicate=true and is not applied twice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/LiveEventUpdateCallback"}
+      responses:
+        "200": {$ref: "#/components/responses/Ack"}
+        "401": {$ref: "#/components/responses/Error"}
+
+components:
+  securitySchemes:
+    shawafService:
+      type: apiKey
+      in: header
+      name: X-Shawaf-Service
+      description: Required inbound value is inference.
+    shawafTimestamp:
+      type: apiKey
+      in: header
+      name: X-Shawaf-Timestamp
+      description: Unix timestamp in seconds.
+    hmac:
+      type: apiKey
+      in: header
+      name: X-Shawaf-Signature
+      description: v1=<hex>. string_to_sign is timestamp, METHOD, path, and hex(sha256(raw body)), each separated by a 
+        newline. Secret AI_TO_NEST_HMAC_SECRET. Clock skew over 300 seconds is 401 INVALID_SIGNATURE.
+    requestId:
+      type: apiKey
+      in: header
+      name: X-Request-Id
+      description: UUID identifying the request.
+  parameters:
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ClipJobId:
+      name: clipJobId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ExternalEventId:
+      name: externalEventId
+      in: path
+      required: true
+      schema: {type: string}
+  responses:
+    Ack:
+      description: accepted
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/AckEnvelope"}
+    Error:
+      description: |
+        401 is INVALID_SIGNATURE. 404 on a processing callback is JOB_NOT_FOUND.
+        A 409 marks the outbox row failed. The 409 code is not named.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/ErrorEnvelope"}
+  schemas:
+    AckEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [accepted, duplicate]
+          additionalProperties: false
+          properties:
+            accepted: {type: boolean}
+            duplicate: {type: boolean}
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code]
+          properties:
+            code: {type: string}
+            message: {type: string}
+    MediaInfo:
+      type: object
+      required: [duration_ms, width, height, fps, codec]
+      properties:
+        duration_ms: {type: integer}
+        width: {type: integer}
+        height: {type: integer}
+        fps: {type: number}
+        codec: {type: string}
+    PipelineStage:
+      type: string
+      enum: [probe, index]
+    ProgressCallback:
+      type: object
+      required: [job_id, sequence, sent_at, stage]
+      properties:
+        job_id: {type: string, format: uuid}
+        sequence: {type: integer, minimum: 1}
+        sent_at: {type: string, format: date-time}
+        stage: {$ref: "#/components/schemas/PipelineStage"}
+    CompletedCallback:
+      type: object
+      required: [job_id, sequence, sent_at, media_info]
+      properties:
+        job_id: {type: string, format: uuid}
+        sequence: {type: integer, minimum: 1}
+        sent_at: {type: string, format: date-time}
+        media_info: {$ref: "#/components/schemas/MediaInfo"}
+    FailedCallback:
+      type: object
+      required: [job_id, sequence, sent_at, failed_stage, error]
+      properties:
+        job_id: {type: string, format: uuid}
+        sequence: {type: integer, minimum: 1}
+        sent_at: {type: string, format: date-time}
+        failed_stage: {$ref: "#/components/schemas/PipelineStage"}
+        error: {type: string}
+    ClipStatusCallback:
+      type: object
+      required:
+      - clip_job_id
+      - sequence
+      - state
+      - clip_ref
+      properties:
+        clip_job_id: {type: string, format: uuid}
+        sequence: {type: integer, minimum: 1}
+        state: {type: string, enum: [ready, failed]}
+        clip_ref:
+          type: string
+          nullable: true
+    LiveEventLabelName:
+      type: string
+      enum: [fight, fall, running, crowd_formation, fire]
+    LiveEventCallback:
+      type: object
+      required: [camera_id, organization_id, label, score, external_event_id, sequence, sent_at]
+      properties:
+        camera_id: {type: string, format: uuid}
+        organization_id: {type: string, format: uuid}
+        label: {$ref: "#/components/schemas/LiveEventLabelName"}
+        score: {type: number}
+        external_event_id: {type: string}
+        sequence: {type: integer, minimum: 1}
+        sent_at: {type: string, format: date-time}
+    LiveEventUpdateCallback:
+      type: object
+      required: [external_event_id, sequence, sent_at, snapshot_ref, clip_ref]
+      properties:
+        external_event_id: {type: string}
+        sequence: {type: integer, minimum: 1}
+        sent_at: {type: string, format: date-time}
+        snapshot_ref: {type: string}
+        clip_ref: {type: string}

@@ -66,7 +66,7 @@ export class InferenceClient {
         case 202: {
           const data = result?.data;
           if (
-            typeof data?.job_id !== 'string' ||
+            data?.job_id !== payload.job_id ||
             typeof data.processing_run_id !== 'string' ||
             data.state !== 'queued' ||
             typeof data.accepted_at !== 'string'

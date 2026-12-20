@@ -81,19 +81,19 @@ assert errors, "Invalid date-time should be rejected"
 print("PASS: Invalid date-time rejected")
 
 
-# Test 6: Optional field omitted
+# Test 6: Nullable field must be present
 optional_job = valid_job.copy()
 del optional_job["recorded_start_utc"]
 
-validator.validate(optional_job)
+assert list(validator.iter_errors(optional_job)), "recorded_start_utc must be present"
 
-print("PASS: Optional field can be omitted")
+print("PASS: Missing recorded_start_utc rejected")
 
 
-# Test 7: Optional field is null
+# Test 7: Nullable field is null
 null_job = valid_job.copy()
 null_job["recorded_start_utc"] = None
 
 validator.validate(null_job)
 
-print("PASS: Optional field accepts null")
+print("PASS: Nullable field accepts null")

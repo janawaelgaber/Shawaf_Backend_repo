@@ -4,11 +4,20 @@
   "$defs": {
     "PipelineStage": {
       "type": "string",
-      "enum": ["probe", "index"]
+      "enum": [
+        "probe",
+        "index"
+      ]
     },
     "MediaInfo": {
       "type": "object",
-      "required": ["duration_ms", "width", "height", "fps", "codec"],
+      "required": [
+        "duration_ms",
+        "width",
+        "height",
+        "fps",
+        "codec"
+      ],
       "properties": {
         "duration_ms": {
           "type": "integer"
@@ -29,7 +38,12 @@
     },
     "ProgressCallback": {
       "type": "object",
-      "required": ["job_id", "sequence", "sent_at", "stage"],
+      "required": [
+        "job_id",
+        "sequence",
+        "sent_at",
+        "stage"
+      ],
       "properties": {
         "job_id": {
           "type": "string",
@@ -50,7 +64,12 @@
     },
     "CompletedCallback": {
       "type": "object",
-      "required": ["job_id", "sequence", "sent_at", "media_info"],
+      "required": [
+        "job_id",
+        "sequence",
+        "sent_at",
+        "media_info"
+      ],
       "properties": {
         "job_id": {
           "type": "string",
@@ -71,7 +90,13 @@
     },
     "FailedCallback": {
       "type": "object",
-      "required": ["job_id", "sequence", "sent_at", "failed_stage", "error"],
+      "required": [
+        "job_id",
+        "sequence",
+        "sent_at",
+        "failed_stage",
+        "error"
+      ],
       "properties": {
         "job_id": {
           "type": "string",
@@ -95,7 +120,12 @@
     },
     "ClipStatusCallback": {
       "type": "object",
-      "required": ["clip_job_id", "sequence", "state"],
+      "required": [
+        "clip_job_id",
+        "sequence",
+        "state",
+        "clip_ref"
+      ],
       "properties": {
         "clip_job_id": {
           "type": "string",
@@ -107,20 +137,31 @@
         },
         "state": {
           "type": "string",
-          "enum": ["ready", "failed"]
+          "enum": [
+            "ready",
+            "failed"
+          ]
         },
         "clip_ref": {
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     },
     "AckEnvelope": {
       "type": "object",
-      "required": ["data"],
+      "required": [
+        "data"
+      ],
       "properties": {
         "data": {
           "type": "object",
-          "required": ["accepted", "duplicate"],
+          "required": [
+            "accepted",
+            "duplicate"
+          ],
           "properties": {
             "accepted": {
               "type": "boolean"
@@ -128,7 +169,39 @@
             "duplicate": {
               "type": "boolean"
             }
-          }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "LiveEventUpdateCallback": {
+      "description": "Phase 2 only (SCRUM-120/SCRUM-91)",
+      "type": "object",
+      "required": [
+        "external_event_id",
+        "sequence",
+        "sent_at",
+        "snapshot_ref",
+        "clip_ref"
+      ],
+      "properties": {
+        "external_event_id": {
+          "type": "string"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sent_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "snapshot_ref": {
+          "type": "string"
+        },
+        "clip_ref": {
+          "type": "string"
         }
       }
     }
