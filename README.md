@@ -167,3 +167,30 @@ The merged checkout built successfully. The integration run passed 44 Python tes
 - AI packages currently run in unconnected mode. SCRUM-140 connects the vendor implementations once the AI team delivers them.
 
 See the [deployment guide](deployment/README.md) for setup and smoke-test commands.
+
+## Rokayya — Phase 1 Media and Data Implementation
+
+The `rokayya` branch contains Member 2's backend media and data implementation.
+
+### Implemented areas
+
+| Ticket | Area | Implementation |
+|---|---|---|
+| SCRUM-31 | Object storage | Private `shawaf-media` bucket integration, local storage driver, object upload/head operations, signed GET URLs, and standardized object keys |
+| SCRUM-32 | Video uploads and sealing | Upload creation, object verification, video persistence, idempotent sealing, and processing-job creation |
+| SCRUM-36 | Video metadata and search scope | Processing callback handling, media metadata persistence, ready/failed/running states, and authorized ready-video filtering |
+| SCRUM-37 | Processing dispatch | Processing job dispatch through the inference client, queued-state updates, and pending-dispatch response behavior |
+| SCRUM-81 | Video playback | Camera-scoped playback authorization, ready-state validation, short-lived signed MinIO URLs, and local fixture fallback |
+
+### Storage conventions
+
+- Bucket: `shawaf-media`
+- Bucket access: private; anonymous public access is not enabled.
+- Original videos: `videos/{video_id}/original.mp4`
+- Clips: `clips/{video_id}/{start}-{end}-h264_720p.mp4`
+
+### Verification notes
+
+The backend build and focused unit tests have passed during implementation. Live MinIO acceptance and full cross-service integration must be verified in an environment where the required services and team components are running.
+
+See [backend implementation details](apps/backend/README.md) for service responsibilities, routes, configuration, and test commands.

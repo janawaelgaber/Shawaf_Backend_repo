@@ -1,5 +1,25 @@
 import { Module } from '@nestjs/common';
+import { CallbackDatabaseModule } from '../internal-callbacks/callback-database.module';
+import { ProcessingModule } from '../processing/processing.module';
+import { StorageModule } from '../storage/storage.module';
+import { UploadsController } from './uploads.controller';
+import { UploadsService } from './uploads.service';
+import { ProcessingCallbacks } from './processing-callbacks';
+import { VideoProcessingCallbacks } from './video-processing-callbacks.service';
+import { SearchScopeService } from './search-scope.service';
+import { PlaybackController, PlaybackFixtureController } from './playback.controller';
+import { PlaybackService } from './playback.service';
 
-/** Rokayya. Upload, seal, list, status, and playback. SCRUM-32, SCRUM-36, SCRUM-37, SCRUM-81, SCRUM-123. */
-@Module({})
+@Module({
+  imports: [ProcessingModule, StorageModule, CallbackDatabaseModule],
+  controllers: [UploadsController, PlaybackController, PlaybackFixtureController],
+  providers: [
+    UploadsService,
+    VideoProcessingCallbacks,
+    SearchScopeService,
+    PlaybackService,
+    { provide: ProcessingCallbacks, useExisting: VideoProcessingCallbacks },
+  ],
+  exports: [UploadsService, ProcessingCallbacks, SearchScopeService],
+})
 export class VideosModule {}

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { CameraScope } from '../common/auth/camera-scope';
 import { InferenceClient } from '../inference-client/inference.client';
 import { CallbackDatabase } from '../internal-callbacks/callback-database';
-import { SearchScopeService } from './search-scope.service';
+import { SearchScopeService } from '../videos/search-scope.service';
 
 export interface SearchRequest {
   queryText: string;

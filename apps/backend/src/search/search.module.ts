@@ -4,12 +4,12 @@ import { CallbackDatabaseModule } from '../internal-callbacks/callback-database.
 import { SearchController } from './search.controller';
 import { SavedSearchController } from './saved-search.controller';
 import { SavedSearchService } from './saved-search.service';
-import { SearchScopeService } from './search-scope.service';
 import { SearchService } from './search.service';
+import { VideosModule } from '../videos/videos.module';
 
 @Module({
-  imports: [CallbackDatabaseModule, InferenceClientModule],
+  imports: [CallbackDatabaseModule, InferenceClientModule, VideosModule],
   controllers: [SearchController, SavedSearchController],
-  providers: [SearchScopeService, SearchService, SavedSearchService],
+  providers: [SearchService, SavedSearchService],
 })
 export class SearchModule {}

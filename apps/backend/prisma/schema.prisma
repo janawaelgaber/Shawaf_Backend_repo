@@ -24,6 +24,7 @@ model Organization {
   cameras       Camera[]
   searchQueries SearchQuery[]
   alerts        Alert[]
+  uploads       Upload[]
 
   @@map("organizations")
   @@schema("app")
@@ -89,6 +90,7 @@ model Camera {
   videos         Video[]
   alerts         Alert[]
   stream         CameraStream?
+  uploads        Upload[]
 
   @@map("cameras")
   @@schema("app")
@@ -110,6 +112,7 @@ model Video {
   mediaInfo        Json?          @map("media_info")
   camera           Camera         @relation(fields: [cameraId], references: [id])
   searchResults    SearchResult[]
+  upload           Upload?
 
   @@map("videos")
   @@schema("app")
@@ -151,8 +154,26 @@ model SearchResult {
   rank            Int
   search          SearchQuery @relation(fields: [searchId], references: [searchId])
   video           Video       @relation(fields: [videoId], references: [id])
+  clipJob         ClipJob?
 
   @@map("search_results")
+  @@schema("app")
+}
+
+// SCRUM-82. The NestJS clip_ref copy: a private layout, one clip per search result.
+// state: pending_dispatch | queued | ready | failed
+// No processing_run_id. No playback pad: the interval is the SearchResult's.
+model ClipJob {
+  clipJobId      String       @id @map("clip_job_id") @db.Uuid
+  resultId       String       @unique @map("result_id") @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  state          String
+  clipRef        String?      @map("clip_ref")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  result         SearchResult @relation(fields: [resultId], references: [resultId])
+
+  @@map("clip_jobs")
   @@schema("app")
 }
 
@@ -182,5 +203,24 @@ model CameraStream {
   camera        Camera  @relation(fields: [cameraId], references: [id])
 
   @@map("camera_streams")
+  @@schema("app")
+}
+
+model Upload {
+  id                 String       @id @default(uuid()) @db.Uuid
+  organizationId     String       @map("organization_id") @db.Uuid
+  cameraId           String       @map("camera_id") @db.Uuid
+  videoId            String       @unique @map("video_id") @db.Uuid
+  expectedSizeBytes  BigInt       @map("expected_size_bytes")
+  status             String       @default("uploaded")
+  sealIdempotencyKey String?      @map("seal_idempotency_key")
+  jobId              String?      @unique @map("job_id") @db.Uuid
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  requestedAt        DateTime?    @map("requested_at") @db.Timestamptz(6)
+  organization       Organization @relation(fields: [organizationId], references: [id])
+  camera             Camera       @relation(fields: [cameraId], references: [id])
+  video              Video        @relation(fields: [videoId], references: [id])
+
+  @@map("uploads")
   @@schema("app")
 }
