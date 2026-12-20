@@ -1,11 +1,14 @@
 """FastAPI on port 8000. Omar owns the process. Ola owns search, vocabulary, and labels."""
 
 from fastapi import FastAPI
-from ai.api.routes import health, search, vocabulary
+from ai.api.routes import clip_jobs, health, live_streams, processing_jobs, search, vocabulary
 
 app = FastAPI(title="SHAWAF inference")
 
 app.include_router(health.router)
+app.include_router(clip_jobs.router)
+app.include_router(live_streams.router)
+app.include_router(processing_jobs.router)
 app.include_router(search.router)
 app.include_router(vocabulary.router)
 

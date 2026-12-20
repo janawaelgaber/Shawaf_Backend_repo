@@ -1,3 +1,10 @@
+x-media-env: &media-env
+  AWS_ACCESS_KEY_ID: shawaf_local
+  AWS_SECRET_ACCESS_KEY: shawaf_local
+  S3_ENDPOINT_URL: http://minio:9000
+  S3_BUCKET: "${S3_BUCKET:-shawaf-media}"
+  PACKAGE_MODE: "${PACKAGE_MODE:-unconnected}"
+
 services:
   postgres:
     image: postgres:16
@@ -66,7 +73,9 @@ services:
       context: ..
       dockerfile: deployment/Dockerfile
     environment:
+      <<: *media-env
       AI_DATABASE_URL: "postgresql://shawaf_ai:shawaf_ai@postgres:5432/shawaf"
+      CELERY_BROKER_URL: "${CELERY_BROKER_URL:-redis://redis:6379/0}"
       NEST_TO_AI_HMAC_SECRET: "${NEST_TO_AI_HMAC_SECRET:-local-nest-to-ai}"
       FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-}"
     volumes:
@@ -83,9 +92,10 @@ services:
       dockerfile: deployment/Dockerfile
     command: ["celery", "-A", "ai.workers.celery_app:celery_app", "worker", "--loglevel=info", "-Q", "pipeline.cpu,media.clips,callbacks"]
     environment:
+      <<: *media-env
       AI_DATABASE_URL: "postgresql://shawaf_ai:shawaf_ai@postgres:5432/shawaf"
       AI_TO_NEST_HMAC_SECRET: "${AI_TO_NEST_HMAC_SECRET:-local-ai-to-nest}"
-      CELERY_BROKER_URL: "${CELERY_BROKER_URL}"
+      CELERY_BROKER_URL: "${CELERY_BROKER_URL:-redis://redis:6379/0}"
     depends_on:
       - redis
 
@@ -96,9 +106,27 @@ services:
       dockerfile: deployment/Dockerfile
     command: ["celery", "-A", "ai.workers.celery_app:celery_app", "worker", "--loglevel=info", "-Q", "pipeline.gpu", "--concurrency=1"]
     environment:
-      CELERY_BROKER_URL: "${CELERY_BROKER_URL}"
+      <<: *media-env
+      AI_DATABASE_URL: "postgresql://shawaf_ai:shawaf_ai@postgres:5432/shawaf"
+      CELERY_BROKER_URL: "${CELERY_BROKER_URL:-redis://redis:6379/0}"
     depends_on:
       - redis
+
+  inference-live:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    command: ["python", "-m", "ai.live.worker"]
+    environment:
+      AI_DATABASE_URL: "postgresql://shawaf_ai:shawaf_ai@postgres:5432/shawaf"
+      CELERY_BROKER_URL: "${CELERY_BROKER_URL:-redis://redis:6379/0}"
+      PACKAGE_MODE: "${PACKAGE_MODE:-unconnected}"
+      LIVE_WORKER_ID: "${LIVE_WORKER_ID:-live-0}"
+      LIVE_SEED_FIXTURES: "${LIVE_SEED_FIXTURES:-0}"
+    depends_on:
+      - postgres
+      - redis
+    restart: on-failure
 
   inference-beat:
     build:
@@ -106,7 +134,7 @@ services:
       dockerfile: deployment/Dockerfile
     command: ["celery", "-A", "ai.workers.celery_app:celery_app", "beat", "--loglevel=info"]
     environment:
-      CELERY_BROKER_URL: "${CELERY_BROKER_URL}"
+      CELERY_BROKER_URL: "${CELERY_BROKER_URL:-redis://redis:6379/0}"
     depends_on:
       - redis
 

@@ -8,17 +8,27 @@ from celery import Celery, bootsteps
 from kombu import Exchange, Queue
 from redis import Redis
 
-from ai.workers.queues import CALLBACKS, MEDIA_CLIPS, QUEUES
+from ai.workers.queues import CALLBACKS, HEARTBEAT_SECONDS, MEDIA_CLIPS, QUEUES
 
 
-celery_app = Celery("shawaf",broker=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"),)
+class RetryablePipelineError(Exception):
+    """SCRUM-135 raises this only for a known transient processing error.
+
+    A corrupt file is a terminal probe result, never this exception.
+    """
+
+
+celery_app = Celery(
+    "shawaf",
+    broker=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"),
+)
 
 celery_app.conf.task_queues = [
     Queue(
         name=name,
         exchange=Exchange(name, type="direct"),
         routing_key=name,
-    ) 
+    )
     for name in QUEUES
 ]
 celery_app.conf.task_create_missing_queues = False
@@ -30,7 +40,20 @@ celery_app.conf.task_routes = {
 
 
 celery_app.conf.update(
-    imports=("ai.workers.tasks.callbacks",),
+    imports=(
+        "ai.workers.tasks.callbacks",
+        "ai.workers.tasks.pipeline",
+        "ai.workers.tasks.clips",
+    ),
+    # SCRUM-135 only. Do not retry arbitrary exceptions,
+    # failed probe results, or the callback task via this policy.
+    task_annotations={
+        "pipeline.process_video": {
+            "autoretry_for": (RetryablePipelineError,),
+            "retry_backoff": True,
+            "retry_jitter": False,
+        },
+    },
     task_acks_late=True,
     task_reject_on_worker_lost=True,
     worker_prefetch_multiplier=1,
@@ -40,6 +63,8 @@ celery_app.conf.update(
 @celery_app.task(name="ping")
 def ping() -> str:
     return "pong"
+
+
 class RedisHeartbeat(bootsteps.StartStopStep):
     requires = {"celery.worker.consumer.tasks:Tasks"}
 
@@ -55,7 +80,7 @@ class RedisHeartbeat(bootsteps.StartStopStep):
         self.client.ping()
         self.publish(consumer)
         self.timer_entry = consumer.timer.call_repeatedly(
-            5.0,
+            HEARTBEAT_SECONDS,
             self.publish,
             (consumer,),
         )

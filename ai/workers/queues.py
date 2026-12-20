@@ -1,3 +1,5 @@
+HEARTBEAT_SECONDS = 5.0
+
 PIPELINE_GPU = "pipeline.gpu"
 PIPELINE_CPU = "pipeline.cpu"
 MEDIA_CLIPS = "media.clips"
