@@ -1,0 +1,4 @@
+# Keep the deployed checkpoints private when this directory is copied elsewhere.
+events/*.pt
+nlp/weights/
+*.part

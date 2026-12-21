@@ -1,0 +1,36 @@
+{
+  "record": {
+    "package": "index",
+    "model": "person_detection",
+    "version": "1.0.0",
+    "passed": true
+  },
+  "index_result": {
+    "status": "failed",
+    "error": "CORRUPT_FRAME",
+    "video_id": "34f014dd-0780-4095-b1ba-0b8d745d5a30"
+  },
+  "run": {
+    "clip": "fighting.mp4",
+    "clip_frames": 262,
+    "clip_fps": 30.0,
+    "clip_size": [
+      762,
+      416
+    ],
+    "package_mode": "real",
+    "device": "cpu",
+    "date_utc": "2026-12-20T15:08:41+00:00",
+    "index_call_ms": 41379.1,
+    "corrupt_fixture": "synthetic MPEG-4 Part 2 AVI, middle of the first frame damaged",
+    "corrupt_error_returned": "CORRUPT_FRAME",
+    "clip_index_result": {
+      "status": "completed",
+      "error": null,
+      "video_id": "39b27651-cfb0-4eb8-9172-a25c529786ae"
+    },
+    "tracked_frames": 262,
+    "frames_with_boxes": 262,
+    "boxes": 739
+  }
+}

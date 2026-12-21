@@ -1,7 +1,7 @@
 {
   "name": "search",
   "version": "1.0.0",
-  "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "hash": "sha256:b91d955c242c0ef81cf2fef5b5d8b81ee121ad3532ea97e6a679ba8f2c591cb8",
   "input_schema": "search.input.v1",
   "output_schema": "search.output.v1"
 }

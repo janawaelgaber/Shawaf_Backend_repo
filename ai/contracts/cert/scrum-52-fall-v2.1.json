@@ -1,0 +1,83 @@
+{
+  "record": {
+    "detection_list": {
+      "detections": [
+        {
+          "camera_id": "273b0842-0ded-4a0f-b68f-f555efbd7b77",
+          "label": "fall",
+          "score": 0.9999948844088845,
+          "frame_index": 123
+        }
+      ]
+    },
+    "registry_entry": {
+      "name": "fall",
+      "min_score": 0.65,
+      "min_duration_ms": 500,
+      "cooldown_s": 60
+    }
+  },
+  "run": {
+    "ticket": "SCRUM-52",
+    "clip": "falling.mp4",
+    "expect": "fall",
+    "camera_id": "273b0842-0ded-4a0f-b68f-f555efbd7b77",
+    "start_frame": 64,
+    "end_frame": 123,
+    "frame_count": 60,
+    "clip_fps": 30.0,
+    "clip_size": [
+      784,
+      424
+    ],
+    "crop": null,
+    "frame_size_fed": [
+      784,
+      424
+    ],
+    "resized": false,
+    "resize": null,
+    "window_seconds": 2.0,
+    "events_package_version": "2.1.0",
+    "events_profile": "ezclip",
+    "events_model_version": "ezclip-32-b14fcc06df29853ddf",
+    "fire_model_version": "yolov5s-gengyanlei-8043e7e490b6",
+    "device": "cpu",
+    "date_utc": "2026-12-21T00:12:04+00:00",
+    "kept_after_min_score": [
+      "fall"
+    ],
+    "passed": true,
+    "diagnostics": {
+      "action_head": [
+        {
+          "other_probability": 0.006114,
+          "action": {
+            "label": "fall",
+            "score": 0.999995
+          }
+        }
+      ],
+      "fire_samples": [
+        [
+          0.09043,
+          0.031735
+        ],
+        [
+          0.090775,
+          0.059536
+        ],
+        [
+          0.066254,
+          0.061184
+        ],
+        [
+          0.055125,
+          0.058165
+        ]
+      ],
+      "fire_peak": 0.090775,
+      "fire_sample_order": "[fire, smoke] per sampled frame"
+    }
+  }
+}

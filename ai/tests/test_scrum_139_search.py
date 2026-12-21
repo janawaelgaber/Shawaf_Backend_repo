@@ -170,9 +170,53 @@ def test_each_of_the_five_labels_is_kept(label):
     assert check_detection(detection).model_dump(mode="json") == detection
 
 
+def test_a_detection_with_valid_boxes_is_kept_with_its_boxes():
+    # 09 §6: boxes are optional, normalized 0..1, in the AI team's [x1, y1, x2, y2] form.
+    detection = {
+        "camera_id": CAMERA_ID, "label": "fight", "score": 0.9, "frame_index": 1,
+        "boxes": [[0.1, 0.2, 0.5, 0.9], [0.0, 0.0, 1.0, 1.0]],
+    }
+    assert check_detection(detection).model_dump(mode="json") == detection
+
+
+def test_a_detection_with_no_boxes_or_empty_boxes_keeps_the_four_fields():
+    four = {"camera_id": CAMERA_ID, "label": "fall", "score": 0.7, "frame_index": 2}
+    for raw in (four, {**four, "boxes": []}):
+        assert check_detection(raw).model_dump(mode="json") == four
+
+
+@pytest.mark.parametrize(
+    "boxes",
+    [
+        [[0.5, 0.2, 0.1, 0.9]],  # x1 >= x2
+        [[0.1, 0.9, 0.5, 0.2]],  # y1 >= y2
+        [[0.0, 0.0, 1.2, 1.0]],  # not normalized
+        [[-0.1, 0.0, 0.5, 0.5]],
+        [[0.0, 0.0, float("nan"), 1.0]],
+        [[0.0, 0.0, 1.0]],  # three numbers
+        [{"x1": 0.0, "y1": 0.0, "x2": 1.0, "y2": 1.0}],
+        "box",
+    ],
+)
+def test_a_detection_with_an_invalid_box_is_absent(boxes):
+    detection = {"camera_id": CAMERA_ID, "label": "fire", "score": 0.9, "frame_index": 1, "boxes": boxes}
+    assert check_detection(detection) is None
+
+
+def test_detect_events_keeps_a_package_row_that_carries_boxes(monkeypatch, fake_vendor):
+    monkeypatch.setenv("PACKAGE_MODE", "real")
+    row = {"camera_id": CAMERA_ID, "label": "fire", "score": 0.8, "frame_index": 3, "boxes": [[0.2, 0.2, 0.6, 0.7]]}
+    fake_vendor.detect_events = lambda *args: {"detections": [row]}
+
+    result = detect_events(uuid.UUID(CAMERA_ID), [b"frame"])
+
+    assert result.model_dump(mode="json") == {"detections": [row]}
+
+
 def test_detect_events_drops_bad_detections_from_the_package(monkeypatch, fake_vendor):
     monkeypatch.setenv("PACKAGE_MODE", "real")
     good = {"camera_id": CAMERA_ID, "label": "fall", "score": 0.8, "frame_index": 3}
+    # Events 2.1.0 returns a list of rows; the wrapper builds the envelope.
     fake_vendor.detect_events = lambda *args: [
         good,
         {"camera_id": CAMERA_ID, "label": "dance", "score": 0.9, "frame_index": 4},

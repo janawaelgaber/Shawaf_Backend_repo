@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "shawaf-detection"
+version = "0.1.0"
+description = "Recorded-video person detection pipeline for SHAWAF"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "av>=13,<16",
+  "numpy>=1.26,<3",
+  "opencv-python-headless>=4.10,<5",
+  "Pillow>=11,<13",
+  "pydantic>=2.10,<3",
+  "PyYAML>=6,<7",
+  "scipy>=1.13,<2",
+  "timm>=1.0.3,<2",
+  "ultralytics==8.4.185",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "ruff>=0.8,<1"]
+# Run an exported best.onnx (CPU). Exporting it also needs onnx + onnxslim.
+# `shawaf-detect evaluate` (HOTA / IDF1 / ID switches against annotated ground truth).
+eval = ["trackeval @ git+https://github.com/JonathonLuiten/TrackEval"]
+onnx = ["onnxruntime>=1.20,<2", "onnx>=1.17,<2", "onnxslim>=0.1.60"]
+# GPU server: TensorRT engines for the detector and ReID (`shawaf-detect optimize`).
+gpu = ["tensorrt>=10", "onnx>=1.17,<2", "onnxslim>=0.1.60"]
+
+[project.scripts]
+shawaf-detect = "shawaf_detection.cli:main"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/shawaf_detection"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+

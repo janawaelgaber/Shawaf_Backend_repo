@@ -1,0 +1,33 @@
+{
+  "record": {
+    "package": "index",
+    "model": "captioning",
+    "version": "a218b8aea45e184029694ce20da1dc19c0ba0abf",
+    "passed": true
+  },
+  "run": {
+    "clip": "fighting.mp4",
+    "clip_frames": 262,
+    "clip_fps": 30.0,
+    "clip_size": [
+      762,
+      416
+    ],
+    "package_mode": "real",
+    "device": "cpu",
+    "date_utc": "2026-12-20T15:08:41+00:00",
+    "index_call_ms": 41379.1,
+    "caption_calls": 14,
+    "tags": {
+      "moments": 14,
+      "all_lists": true,
+      "with_tags": 4,
+      "distinct_tags": [
+        "a person in a red top",
+        "a person wearing black",
+        "a person with a hat"
+      ]
+    },
+    "tags_leaked": false
+  }
+}

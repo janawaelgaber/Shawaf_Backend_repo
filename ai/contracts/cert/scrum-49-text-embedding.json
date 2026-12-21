@@ -1,0 +1,28 @@
+{
+  "record": {
+    "hits": []
+  },
+  "run": {
+    "clip": "fighting.mp4",
+    "clip_frames": 262,
+    "clip_fps": 30.0,
+    "clip_size": [
+      762,
+      416
+    ],
+    "package_mode": "real",
+    "device": "cpu",
+    "date_utc": "2026-12-20T15:08:41+00:00",
+    "index_call_ms": 41379.1,
+    "query": "a person",
+    "include_tentative": true,
+    "identity_reference": null,
+    "control_hit_count": 3,
+    "search_call_ms": 158.0,
+    "stored_space_set_to": "mismatch-test",
+    "logged": [
+      "EMBEDDING_SPACE_MISMATCH: stored vectors do not match the text model"
+    ],
+    "passed": true
+  }
+}

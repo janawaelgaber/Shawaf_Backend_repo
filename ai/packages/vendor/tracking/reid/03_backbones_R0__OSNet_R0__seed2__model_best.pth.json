@@ -1,0 +1,13 @@
+{
+ "best_epoch_index": 49,
+ "condition": "OSNet_R0",
+ "config_fingerprint": "efe6c0fa2449b8e2d942583cd0357c613f052619d46ab00b6736e7d79e6fafe8",
+ "filename": "model_best.pth",
+ "research_commit": "9436a8ac6a2d139339ecc9769658581e08bc966a",
+ "saved_at_unix": 1793917135,
+ "schema": 1,
+ "seed": 2,
+ "sha256": "ab5dc77a0cd61af1fef86e88eed66dd30676b352864e3a62585a561a894c5cd2",
+ "size": 85160997,
+ "validation_metric": 85.65265235039871
+}

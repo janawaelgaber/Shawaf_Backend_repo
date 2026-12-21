@@ -1,0 +1,56 @@
+# Production worker on a CUDA GPU (`shawaf-detect serve --config configs/production.optimized.yaml`).
+# Start from this file, then run once on the server:
+#   shawaf-detect optimize --video <a typical video> --config configs/production.yaml
+# which checks FP16 and builds TensorRT engines on that GPU and writes
+# configs/production.optimized.yaml using only what passed its checks.
+schema_version: "1.0"
+pipeline_version: "detection-v1"
+# Detector GPU. With two GPUs, set tracking.reid.device: cuda:1 to run ReID on the second one.
+device: cuda
+model_path: best.pt
+# Default for runs that do not send camera_id (the worker takes camera_id per run).
+camera_id: camera-unknown
+# Decode, detect and track in parallel threads (same output, faster).
+parallel_stages: true
+detector:
+  confidence_threshold: 0.25
+  iou_threshold: 0.7
+  image_size: 640
+  batch_size: 16
+  # FP32 here; optimize turns FP16 on where it gives the same boxes.
+  half: false
+  # Every frame. MOT17 val-half: every 6th frame lost ~4 HOTA (66.6 -> 62.6).
+  sample_every_n_frames: 1
+tracking:
+  enabled: true
+  name: Hybrid
+  dataset_profile: MOT17
+  tracking_repository: ../ShawafTracking
+  # Camera-motion compensation (FastCMC) always on. ("auto" would measure the first 30 frames
+  # and switch it off for a fixed camera.)
+  use_camera_motion_compensation: true
+  parameters: {}
+  # ReID on: fewer identity switches (MOT17 val-half IDSW 189 -> 172) at ~1.5x the tracking time.
+  reid:
+    enabled: true
+    checkpoint: reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth
+    # null = the detector's GPU; cuda:1 = second GPU
+    device: null
+    half: false
+    cuda_graphs: true
+    stitch: true
+    # TensorRT engine built by optimize (null = PyTorch)
+    engine: null
+attributes:
+  enabled: true
+  model_path: attributes_best.pt
+  batch_size: 16
+  aggregation: median
+evidence:
+  enabled: true
+  max_crops_per_tracklet: 5
+  jpeg_quality: 90
+output:
+  # Where run folders are written: a volume the backend can read.
+  root: artifacts
+  preserve_frame_detections: true

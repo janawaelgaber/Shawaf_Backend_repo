@@ -1,0 +1,35 @@
+{
+  "version": "1.0.0",
+  "source_repository": "https://github.com/abdelmoatyyy/shawaf_pipeline",
+  "source_commit": "86432e52a63d0a31cf5a268c639b457598aeca6b",
+  "tracker": "ShawafHybrid",
+  "reid_backbone": "OSNet-AIN x1.0",
+  "roles": {
+    "best_params.json": "ShawafHybrid parameters (no ReID)",
+    "reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth": "ReID checkpoint",
+    "reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth.json": "ReID checkpoint metadata",
+    "reid/reid_calibration.json": "ReID similarity calibration",
+    "reid/best_params_reid.json": "ShawafHybrid + ReID parameters"
+  },
+  "weights": {
+    "best_params.json": "sha256:62b4f65aaf4b518cc553e5105415c44a568b60f7bd19f874fe751df892018b01",
+    "reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth": "sha256:ab5dc77a0cd61af1fef86e88eed66dd30676b352864e3a62585a561a894c5cd2",
+    "reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth.json": "sha256:963b5fa142db7953285ae760f6209e71ae483468dc5a48b3426aa21fdeb7dacc",
+    "reid/best_params_reid.json": "sha256:549afe837dcea68712c146ba23dce1b50e5cab5cef192eb2790faa61f73a330f",
+    "reid/reid_calibration.json": "sha256:e6294fa837b238645734ebd21e38bbd01bca834a1a4a57f611aca181c40421bf"
+  },
+  "sizes": {
+    "best_params.json": 2586,
+    "reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth": 85160997,
+    "reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth.json": 434,
+    "reid/best_params_reid.json": 2682,
+    "reid/reid_calibration.json": 884
+  },
+  "sources": {
+    "best_params.json": "ShawafTracking/shawaf_hybrid/configs/best_params.json",
+    "reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth": "ShawafDetection/reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth",
+    "reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth.json": "ShawafDetection/reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth.json",
+    "reid/best_params_reid.json": "ShawafTracking/shawaf_hybrid_reid/configs/best_params_reid.json",
+    "reid/reid_calibration.json": "ShawafTracking/shawaf_hybrid_reid/configs/reid_calibration.json"
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "name": "events",
+  "version": "2.0.0",
+  "default_profile": "ezclip",
+  "labels_version": "live_events.v1",
+  "supported": [
+    "fall",
+    "fight",
+    "running",
+    "fire"
+  ],
+  "unsupported": [
+    "crowd_formation"
+  ],
+  "models": {
+    "ezclip": {
+      "version": "ezclip-32-b14fcc06df29853ddf",
+      "embedding": {
+        "id": "ezclip-32-b14fcc06df29853ddf/mean_delta",
+        "dimension": 1024,
+        "usage": "internal only",
+        "tokenizer": null
+      }
+    },
+    "x3d": {
+      "version": "x3d-s-28-6458485bc9cd927f2263",
+      "embedding": {
+        "id": "x3d-s-28-6458485bc9cd927f2263/projected_pool",
+        "dimension": 2048,
+        "usage": "internal only",
+        "tokenizer": null
+      }
+    },
+    "fire": {
+      "version": "yolov5s-gengyanlei-8043e7e490b6",
+      "embedding": null
+    }
+  },
+  "files": {
+    "ai/.gitattributes": "sha256:443ae16c4a319210437cc6a057f1b22d25af4398531eb6d447f5abaa914faa2c",
+    "ai/contracts/check_events.py": "sha256:f0c16eeb7f883105db5923c417206d6d54d14c8abd3482cbe3c496e091e51d20",
+    "ai/contracts/check_retrieval.py": "sha256:db2c2fed18cd11c3fa6d9b2c2f04ef29cbf9f4007738c3307629a01350e08f6f",
+    "ai/packages/__init__.py": "sha256:527d531fcf17ed825d07c2512053564e5433fb3ed7fa6c74772ab6111d79cb28",
+    "ai/packages/events.py": "sha256:ccc366d92737d0439bd9998339e1d76bb68e4242c12879fabcfcf84623468894",
+    "ai/packages/vendor/.gitignore": "sha256:8ec5a787d733de6f9749469a2ae7e6981a92789ebb2183c15c63ae060c239f0f",
+    "ai/packages/vendor/events/__init__.py": "sha256:ffe5e183211784df812d3c15c9a9f7474f1189238f735f525ba4c178e3e60391",
+    "ai/packages/vendor/events/_ezclip.py": "sha256:cbfc730f6e0680df3d5cbadf8ec0fa2c72f4d6068c13e46ca013406b625d2672",
+    "ai/packages/vendor/events/_fire.py": "sha256:8084b363bc0425a5329b9060ed353c38ae1bd34e0df674b1f8a76e227130af30",
+    "ai/packages/vendor/events/_model.py": "sha256:41562f8de244972b710c41f6854b163b8ad30f9f04fda7cbb1c1197ca1952a8b",
+    "ai/packages/vendor/events/best.pt": "sha256:45e350de58fa57cba7c651d54aa8f3bb10b1eb0facf977df683c8db5d70fa69e",
+    "ai/packages/vendor/events/config.json": "sha256:9c231ac7676c03d675a0a74d7c2066d3e9c48dfca0a79ee84bcb82e43cc24352",
+    "ai/packages/vendor/events/ez-head.pt": "sha256:f023a012ccca031528038e39b7823cb5373f79f5a70dd385bb0f9228effb4789",
+    "ai/packages/vendor/events/ez-visual-1.pt": "sha256:feb47d1a03699f1510778ab26db92b3beb1bc3d6012f91aab78cfa481e06c086",
+    "ai/packages/vendor/events/ez-visual-2.pt": "sha256:87f18d90b6096bc696cdfbe426b5d6e9934d726d057f10c6c0b121bfec8f9d7c",
+    "ai/packages/vendor/events/ez-visual-3.pt": "sha256:f9d97e71b563d01e63e98a00e686d3255b1aeb40c3d845d4801b16bbfb092691",
+    "ai/packages/vendor/events/ez-visual-4.pt": "sha256:6eb6998beab1a2fb8b1e7a9b7558c1db8c3979154b1bccf05c1cb3c88532cdb7",
+    "ai/packages/vendor/events/fire.pt": "sha256:1b958e9f5b5de5873debfdd00e26665e7ebf2269b5d2bbc83dd67f7503ca58fc",
+    "ai/packages/vendor/events/LICENSE-EZ-CLIP.txt": "sha256:a068d677667743353cd2e2067bac80c923ab719c54c4ecab8d4979e05e3f3866",
+    "ai/packages/vendor/events/LICENSE-Fire.txt": "sha256:676fa13bfb79901de2d0f7971ba50505498fae2fe7abea8768af12ec0fad48a6",
+    "ai/packages/vendor/events/LICENSE-PyTorchVideo.txt": "sha256:eb2e7c520ac305e46ca8345c4efa1f77669a77779fd6f53acd3a9616f2144518",
+    "ai/packages/vendor/events/NOTICE.txt": "sha256:1b30134520a2a5be51dac5f9e7ed7228717702669839d094210d91a84967b622",
+    "ai/registry/live_events.v1.yaml": "sha256:60ec89166393dad6357f85fdbf334509209d441fcaf316f09842e178dd8fd83b",
+    "ai/requirements-tools.txt": "sha256:900a689bb254ae0d42d052db8cf4c872cc9517ee5a1feac5082532431eed2e5d",
+    "ai/requirements.txt": "sha256:1803ad93aa24cf40b906546189c9589f82160971feb8500860ff21b6738facdc",
+    "ai/tools/__init__.py": "sha256:5f579a2e0f83fda7d909622052ebcb6322ccb1a6b0c44d8ea33f1d16bf0bdc0f",
+    "ai/tools/benchmark_events.py": "sha256:6eceb2d8e08bf7b5b98a3d9aca8f811f857d2f31df0c45e021cabf3c5979c014",
+    "ai/tools/demo_events.py": "sha256:5375c6d14cea43ed92e152bfc96f58df2ac40892fbd4da7484bb945f278ab75a",
+    "ai/tools/demo_search.py": "sha256:324a15db53314c11573870bd4c19def8e02be64c35efb14dbe28e6d897e9c514",
+    "ai/tools/download_weights.py": "sha256:7c909df512b55142210c31d719eb7e8f28d546e4a5190bdbe7f52d1eabdb1926",
+    "ai/tools/verify.py": "sha256:a2f4fe52453d4af5202f32e6dfa991b8cf131103bd39ef196f88bebe4ad59662"
+  }
+}

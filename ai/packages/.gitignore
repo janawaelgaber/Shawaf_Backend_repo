@@ -1,0 +1,13 @@
+# SCRUM-140. Model weights are installed by ai/packages/tools/download_weights.py and never committed.
+*.pt
+*.pth
+*.safetensors
+*.onnx
+*.engine
+*.ckpt
+*.part
+vendor/nlp/weights/
+# A local retrieval index the AI package writes (SHAWAF_NLP_DB), if it is pointed inside this folder.
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

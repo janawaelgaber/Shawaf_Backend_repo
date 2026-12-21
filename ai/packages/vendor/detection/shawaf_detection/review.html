@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Identity review</title>
+<style>
+:root {
+  --bg: #f6f6f3; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e2e1dc;
+  --accent: #2f5fd0; --accent-ink: #ffffff; --danger: #b3261e; --ok: #1f7a46;
+  --dim: 0.28; --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151515; --panel: #1f1f1e; --ink: #ecebe6; --muted: #9a9993; --line: #33332f;
+    --accent: #7aa2ff; --accent-ink: #0d1530; --danger: #ff8a80; --ok: #6fd39a;
+    --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: var(--panel);
+  border-bottom: 1px solid var(--line); padding: 10px 16px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: 1400px; margin: 0 auto; }
+h1 { font-size: 16px; margin: 0 12px 0 0; }
+.stat { color: var(--muted); font-variant-numeric: tabular-nums; }
+.spacer { flex: 1; }
+button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.small { padding: 3px 9px; font-size: 12.5px; }
+button.on { border-color: var(--danger); color: var(--danger); }
+button.done.on { border-color: var(--ok); color: var(--ok); }
+.help { max-width: 1400px; margin: 8px auto 0; color: var(--muted); font-size: 13px;
+  display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.help b { color: var(--ink); font-weight: 600; }
+main { max-width: 1400px; margin: 0 auto; padding: 14px 16px 80px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.card { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: var(--shadow); padding: 10px 12px; transition: opacity .15s; }
+.card.selected { outline: 2.5px solid var(--accent); outline-offset: -1px; }
+.card.dim { opacity: var(--dim); }
+.card.removed .strip { filter: grayscale(1); opacity: .5; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.title { font-weight: 600; }
+.meta { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.badge { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; color: #fff; }
+.match { font-size: 12px; color: var(--muted); }
+.head .spacer { flex: 1; }
+.strip { display: flex; align-items: center; gap: 0; overflow-x: auto; margin-top: 8px; padding-bottom: 4px; }
+.photo { flex: none; position: relative; }
+.photo img { display: block; height: 120px; border-radius: 4px; background: var(--line); }
+.photo span { position: absolute; left: 3px; bottom: 3px; font-size: 10.5px; color: #fff;
+  background: rgba(0,0,0,.55); padding: 0 4px; border-radius: 3px; font-variant-numeric: tabular-nums; }
+.cut { flex: none; width: 18px; align-self: stretch; display: flex; align-items: center; justify-content: center;
+  border: 0; background: none; padding: 0; color: var(--muted); opacity: .55; font-size: 13px; cursor: pointer; }
+.cut:hover { opacity: 1; color: var(--danger); }
+.more { margin-left: 8px; }
+.empty { color: var(--muted); padding: 40px; text-align: center; }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink);
+  color: var(--bg); padding: 10px 16px; border-radius: 8px; max-width: min(92vw, 760px);
+  font-size: 13px; display: none; z-index: 10; }
+#toast code { user-select: all; }
+@media (max-width: 640px) { .photo img { height: 90px; } h1 { width: 100%; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>Identity review</h1>
+    <span class="stat" id="progress"></span>
+    <span class="spacer"></span>
+    <label class="stat"><input type="checkbox" id="byLook"> sort by look when one is selected</label>
+    <button id="same" class="primary" disabled title="S">Same person</button>
+    <button id="separate" disabled>Separate</button>
+    <button id="clear" disabled title="Esc">Clear selection</button>
+    <button id="export">Export ground truth</button>
+  </div>
+  <div class="help">
+    <span><b>Click cards</b> to select. Select all cards of one person → <b>Same person</b>.</span>
+    <span>An ID jumps to someone else → click <b>✂</b> between the two photos.</span>
+    <span>Not a real person → <b>Not a person</b>.</span>
+    <span>Faded cards are on screen at the same time as the selected one, so they can't be the same person.</span>
+    <span>Mark <b>Checked</b> when a card is right. Everything saves automatically.</span>
+  </div>
+</header>
+<main id="list"><div class="empty">Loading…</div></main>
+<div id="toast"></div>
+<script>
+const PALETTE = ["#2f5fd0","#c2410c","#15803d","#9333ea","#0e7490","#b91c1c","#a16207","#be185d",
+                 "#4338ca","#047857","#7c2d12","#1d4ed8","#6d28d9","#0f766e","#9f1239","#3f6212"];
+let data, state = {splits: {}, groups: [], removed: [], checked: []};
+let selected = new Set(), expanded = new Set(), saveTimer = null;
+
+const $ = (id) => document.getElementById(id);
+const ms = (frame) => data.times[Math.min(Math.max(frame, 1), data.times.length) - 1] - data.times[0];
+const fmt = (frame) => { const s = ms(frame) / 1000; const m = Math.floor(s / 60);
+  return `${m}:${(s - 60 * m).toFixed(1).padStart(4, "0")}`; };
+
+function pieces() {
+  const out = [];
+  for (const t of data.tracks) {
+    const cuts = (state.splits[t.id] || []).map(Number).filter(f => f > t.first && f <= t.last).sort((a, b) => a - b);
+    const starts = [t.first, ...cuts];
+    starts.forEach((start, i) => {
+      const end = i + 1 < starts.length ? starts[i + 1] : Infinity;
+      const photos = t.photos.filter(p => p.frame >= start && p.frame < end);
+      const last = i + 1 < starts.length ? starts[i + 1] - 1 : t.last;
+      out.push({key: `${t.id}@${start}`, track: t.id, part: i + 1, parts: starts.length,
+                first: start, last, photos, cutAt: i > 0 ? start : null});
+    });
+  }
+  return out.sort((a, b) => a.first - b.first || a.track - b.track);
+}
+
+function groupOf(key) { return state.groups.findIndex(g => g.includes(key)); }
+
+function signature(piece) {
+  const vs = piece.photos.map(p => p.colour).filter(Boolean);
+  if (!vs.length) return null;
+  const sum = vs[0].map((_, i) => vs.reduce((a, v) => a + v[i], 0));
+  const n = Math.hypot(...sum) || 1;
+  return sum.map(v => v / n);
+}
+const cosine = (a, b) => a && b ? a.reduce((s, v, i) => s + v * b[i], 0) : 0;
+const overlaps = (a, b) => a.first <= b.last && b.first <= a.last;
+
+function render() {
+  const all = pieces();
+  const keys = new Set(all.map(p => p.key));
+  // drop decisions about pieces that no longer exist (an undone cut)
+  state.groups = state.groups.map(g => g.filter(k => keys.has(k))).filter(g => g.length > 1);
+  state.removed = state.removed.filter(k => keys.has(k));
+  state.checked = state.checked.filter(k => keys.has(k));
+  selected = new Set([...selected].filter(k => keys.has(k)));
+
+  const sel = all.filter(p => selected.has(p.key));
+  let order = all;
+  const anchor = sel.length === 1 ? sel[0] : null;
+  const anchorSig = anchor ? signature(anchor) : null;
+  if (anchor && $("byLook").checked) {
+    order = [anchor, ...all.filter(p => p !== anchor)
+      .sort((a, b) => overlaps(a, anchor) - overlaps(b, anchor) || cosine(signature(b), anchorSig) - cosine(signature(a), anchorSig))];
+  }
+  const list = $("list");
+  list.innerHTML = "";
+  if (!order.length) list.innerHTML = '<div class="empty">No tracks in this run.</div>';
+  for (const p of order) list.appendChild(card(p, sel, anchor, anchorSig));
+
+  const people = new Set();
+  for (const p of all) if (!state.removed.includes(p.key)) { const g = groupOf(p.key); people.add(g >= 0 ? "g" + g : p.key); }
+  $("progress").textContent = `${state.checked.length}/${all.length} checked · ${people.size} people · ${state.removed.length} removed`;
+  $("same").disabled = sel.length < 2;
+  $("separate").disabled = !sel.some(p => groupOf(p.key) >= 0);
+  $("clear").disabled = !sel.length;
+}
+
+function card(p, sel, anchor, anchorSig) {
+  const el = document.createElement("section");
+  const removed = state.removed.includes(p.key), checked = state.checked.includes(p.key);
+  const g = groupOf(p.key);
+  el.className = "card" + (selected.has(p.key) ? " selected" : "") + (removed ? " removed" : "")
+    + (sel.length && !selected.has(p.key) && sel.some(s => overlaps(s, p)) ? " dim" : "");
+  const head = document.createElement("div");
+  head.className = "head";
+  const part = p.parts > 1 ? ` · part ${p.part}/${p.parts}` : "";
+  let html = `<span class="title">Track ${p.track}${part}</span>
+    <span class="meta">${fmt(p.first)} – ${fmt(p.last)} · ${((ms(p.last) - ms(p.first)) / 1000).toFixed(1)} s</span>`;
+  if (g >= 0) html += `<span class="badge" style="background:${PALETTE[g % PALETTE.length]}">Person ${g + 1} · ${state.groups[g].length} cards</span>`;
+  if (anchor && anchor !== p && !overlaps(anchor, p)) html += `<span class="match">look match ${(100 * cosine(signature(p), anchorSig)).toFixed(0)}%</span>`;
+  head.innerHTML = html + '<span class="spacer"></span>';
+  if (p.cutAt) head.appendChild(btn("Undo cut", "small", () => {
+    state.splits[p.track] = (state.splits[p.track] || []).filter(f => Number(f) !== p.cutAt); changed(); }));
+  head.appendChild(btn("Not a person", "small" + (removed ? " on" : ""), () => { toggle(state.removed, p.key); changed(); }));
+  head.appendChild(btn(checked ? "Checked ✓" : "Checked", "small done" + (checked ? " on" : ""), () => { toggle(state.checked, p.key); changed(); }));
+  head.addEventListener("click", (e) => { if (e.target.tagName !== "BUTTON") { toggleSet(selected, p.key); render(); } });
+  el.appendChild(head);
+
+  const strip = document.createElement("div");
+  strip.className = "strip";
+  const show = expanded.has(p.key) ? p.photos : sample(p.photos, 8);
+  show.forEach((ph, i) => {
+    if (i > 0) {
+      const next = ph;
+      const c = btn("✂", "cut", () => {
+        // cut at the first frame of the next shown photo: that photo starts the new piece
+        const list = state.splits[p.track] || (state.splits[p.track] = []);
+        if (!list.includes(next.frame)) list.push(next.frame);
+        changed();
+      });
+      c.title = "ID changes here: cut the track before this photo";
+      strip.appendChild(c);
+    }
+    const d = document.createElement("div");
+    d.className = "photo";
+    d.innerHTML = `<img loading="lazy" src="/${ph.src}" alt="track ${p.track} at ${fmt(ph.frame)}"><span>${fmt(ph.frame)}</span>`;
+    strip.appendChild(d);
+  });
+  if (p.photos.length > 8) {
+    const more = btn(expanded.has(p.key) ? "Fewer photos" : `All ${p.photos.length} photos`, "small more",
+      () => { toggleSet(expanded, p.key); render(); });
+    strip.appendChild(more);
+  }
+  el.appendChild(strip);
+  return el;
+}
+
+function sample(photos, n) {
+  if (photos.length <= n) return photos;
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(photos[Math.round(i * (photos.length - 1) / (n - 1))]);
+  return [...new Set(out)];
+}
+function btn(text, cls, onClick) {
+  const b = document.createElement("button");
+  b.textContent = text; b.className = cls;
+  b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); });
+  return b;
+}
+const toggle = (arr, v) => { const i = arr.indexOf(v); i >= 0 ? arr.splice(i, 1) : arr.push(v); };
+const toggleSet = (s, v) => s.has(v) ? s.delete(v) : s.add(v);
+
+function changed() {
+  render();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => fetch("/state", {method: "POST", body: JSON.stringify(state)})
+    .catch(() => toast("Could not save: is the review server still running?")), 300);
+}
+function toast(html, ms = 4000) {
+  const t = $("toast"); t.innerHTML = html; t.style.display = "block";
+  clearTimeout(t._h); if (ms) t._h = setTimeout(() => t.style.display = "none", ms);
+}
+
+function samePerson() {
+  const keys = [...selected];
+  const merged = new Set(keys);
+  state.groups = state.groups.filter(g => { if (g.some(k => merged.has(k))) { g.forEach(k => merged.add(k)); return false; } return true; });
+  const all = pieces().filter(p => merged.has(p.key));
+  if (all.some((a, i) => all.some((b, j) => j > i && overlaps(a, b))))
+    toast("Note: some of these cards are on screen at the same time. One person can't be in two places, so check them, or cut the track where it changes person.", 7000);
+  state.groups.push([...merged]);
+  selected.clear(); changed();
+}
+function separate() {
+  for (const k of selected) state.groups = state.groups.map(g => g.filter(x => x !== k));
+  selected.clear(); changed();
+}
+
+$("same").onclick = samePerson;
+$("separate").onclick = separate;
+$("clear").onclick = () => { selected.clear(); render(); };
+$("byLook").onchange = render;
+$("export").onclick = async () => {
+  clearTimeout(saveTimer);
+  toast("Exporting…", 0);
+  try {
+    const r = await (await fetch("/export", {method: "POST", body: JSON.stringify(state)})).json();
+    if (r.error) throw new Error(r.error);
+    toast(`Saved <b>${r.people}</b> people, ${r.boxes} boxes to<br><code>${r.path}</code><br>Score with <code>shawaf-detect evaluate --gt ${r.path} …</code>`, 0);
+    $("toast").onclick = () => $("toast").style.display = "none";
+  } catch (e) { toast("Export failed: " + e.message, 8000); }
+};
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "Escape") { selected.clear(); render(); }
+  if ((e.key === "s" || e.key === "S") && selected.size > 1) samePerson();
+});
+
+(async () => {
+  data = await (await fetch("/tracks.json")).json();
+  const saved = await (await fetch("/state")).json();
+  state = Object.assign(state, saved);
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+# GPU run (CUDA), all FP32: on the GTX 1650 FP16 finds no detections and is slower for ReID.
+schema_version: "1.0"
+pipeline_version: "detection-v1"
+device: cuda
+model_path: best.pt
+camera_id: camera-unknown
+# Overlap decoding, detection and tracking in separate threads (same output, faster).
+parallel_stages: true
+detector:
+  confidence_threshold: 0.25
+  iou_threshold: 0.7
+  image_size: 640
+  # Frames per detector call. 16 keeps a GPU busy; it costs nothing extra on CPU.
+  batch_size: 16
+  # FP16 inference, applied only when device is cuda.
+  half: false
+  # 2 = detect and track every 2nd frame: about twice as fast, slightly weaker tracking.
+  sample_every_n_frames: 1
+tracking:
+  enabled: true
+  # ShawafHybrid with the parts selected for MOT17 (height-modulated IoU, gate before
+  # assignment) from ShawafTracking/shawaf_hybrid/configs/best_params.json.
+  name: Hybrid
+  dataset_profile: MOT17
+  tracking_repository: ../ShawafTracking
+  # Camera motion is estimated with FastCMC for Hybrid.
+  use_camera_motion_compensation: true
+  # Optional overrides of the selected parameters, e.g. {out_gate: 0.3}
+  parameters: {}
+  # ShawafHybrid + ReID (ShawafTracking/shawaf_hybrid_reid): OSNet-AIN appearance features where
+  # the motion match is ambiguous, relinking of lost tracks, and offline tracklet stitching.
+  # MOT17 val-half: IDSW 171 -> 151 online, HOTA 66.86 -> 66.97. Set enabled: false for motion only.
+  reid:
+    enabled: true
+    checkpoint: reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth
+    # null = same device as the detector
+    device: null
+    # FP32: on the GTX 1650 FP16 ReID is slower (16 crops 86 vs 58 ms) and the whole run took
+    # 207 s instead of 88 s, with identical tracks.
+    half: false
+    cuda_graphs: true
+    stitch: true
+attributes:
+  enabled: true
+  model_path: attributes_best.pt
+  batch_size: 16
+  aggregation: median
+evidence:
+  enabled: true
+  max_crops_per_tracklet: 5
+  jpeg_quality: 90
+output:
+  root: artifacts
+  preserve_frame_detections: true
+

@@ -1,7 +1,8 @@
 from enum import Enum
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_serializer
 
 
 class PackageMode(str, Enum):
@@ -45,6 +46,22 @@ class SearchHits(BaseModel):
     hits: list[SearchHit]
 
 
+def _ordered_box(box: list[float]) -> list[float]:
+    if not (box[0] < box[2] and box[1] < box[3]):
+        raise ValueError("box must satisfy x1 < x2 and y1 < y2")
+    return box
+
+
+# 09 §6 names `boxes: list[Box]`, "normalized 0..1", without defining Box. This is the AI team's own
+# box JSON (vendor/detection shawaf_detection/contracts.py, BoundingBox): [x1, y1, x2, y2], four
+# finite numbers with 0 <= x1 < x2 <= 1 and 0 <= y1 < y2 <= 1, relative to the frame.
+Box = Annotated[
+    list[Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]],
+    Field(min_length=4, max_length=4),
+    AfterValidator(_ordered_box),
+]
+
+
 class Detection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -52,6 +69,17 @@ class Detection(BaseModel):
     label: LiveLabel
     score: float = Field(ge=0, le=1)
     frame_index: int = Field(ge=0)
+    # Optional (09 §6). A detection that carries valid boxes is kept; an invalid box fails the
+    # whole detection, like any other field. Never forwarded in the live callback (02, SCRUM-90).
+    boxes: list[Box] = Field(default_factory=list)
+
+    @model_serializer(mode="wrap")
+    def _omit_empty_boxes(self, handler):
+        # With no boxes the detection stays the four fields of SCRUM-137.
+        data = handler(self)
+        if not self.boxes:
+            data.pop("boxes", None)
+        return data
 
 
 class DetectionList(BaseModel):

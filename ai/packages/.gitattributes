@@ -1,0 +1,4 @@
+# SCRUM-140: the AI team's files under vendor/ are checked against SHA-256 inventories when they
+# load. Keep their bytes exactly as committed: no CRLF conversion. Same for the weights lock.
+vendor/** -text
+tools/weights.lock.json -text

@@ -1,0 +1,41 @@
+{
+  "record": {
+    "detection_list": {
+      "detections": [
+        {
+          "camera_id": "eba449c0-eefb-45ae-b05c-1e41af929ab7",
+          "label": "fight",
+          "score": 0.999993099697713,
+          "frame_index": 59
+        }
+      ]
+    },
+    "registry_entry": {
+      "name": "fight",
+      "min_score": 0.7,
+      "min_duration_ms": 1000,
+      "cooldown_s": 60
+    }
+  },
+  "run": {
+    "ticket": "SCRUM-51",
+    "clip": "fighting.mp4",
+    "expect": "fight",
+    "camera_id": "eba449c0-eefb-45ae-b05c-1e41af929ab7",
+    "start_frame": 0,
+    "end_frame": 59,
+    "frame_count": 60,
+    "clip_fps": 30.0,
+    "window_seconds": 2.0,
+    "events_package_version": "2.0.0",
+    "events_profile": "ezclip",
+    "events_model_version": "ezclip-32-b14fcc06df29853ddf",
+    "fire_model_version": "yolov5s-gengyanlei-8043e7e490b6",
+    "device": "cpu",
+    "date_utc": "2026-12-20T15:08:57+00:00",
+    "kept_after_min_score": [
+      "fight"
+    ],
+    "passed": true
+  }
+}

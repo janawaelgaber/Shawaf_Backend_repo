@@ -1,0 +1,28 @@
+{
+  "record": {
+    "package": "index",
+    "embedding_space": "pe-core-b16-shawaf-v1:e78a919c08c0a7d31225b2cb02c4feb71823058d049afd26cf7cd4f5978aa2dc",
+    "passed": true
+  },
+  "index_result": {
+    "status": "completed",
+    "error": null,
+    "video_id": "39b27651-cfb0-4eb8-9172-a25c529786ae"
+  },
+  "run": {
+    "clip": "fighting.mp4",
+    "clip_frames": 262,
+    "clip_fps": 30.0,
+    "clip_size": [
+      762,
+      416
+    ],
+    "package_mode": "real",
+    "device": "cpu",
+    "date_utc": "2026-12-20T15:08:41+00:00",
+    "index_call_ms": 41379.1,
+    "stored_space": "pe-core-b16-shawaf-v1:e78a919c08c0a7d31225b2cb02c4feb71823058d049afd26cf7cd4f5978aa2dc",
+    "control_hit_count": 3,
+    "mismatch_hits": []
+  }
+}

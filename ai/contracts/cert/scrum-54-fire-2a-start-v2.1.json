@@ -1,0 +1,81 @@
+{
+  "record": {
+    "detection_list": {
+      "detections": [
+        {
+          "camera_id": "507651c9-1bf1-4d50-ac3a-89f5ab9e3350",
+          "label": "fire",
+          "score": 0.8701090812683105,
+          "frame_index": 42
+        }
+      ]
+    },
+    "registry_entry": {
+      "name": "fire",
+      "min_score": 0.6,
+      "min_duration_ms": 1000,
+      "cooldown_s": 300
+    }
+  },
+  "run": {
+    "ticket": "SCRUM-54",
+    "clip": "fire.mp4",
+    "clip_note": "Replacement fire.mp4 (580x326, 24 fps, large flames throughout). Not the first fire.mp4 (1920x1080, 29.97 fps) used for scrum-54-fire.json.",
+    "expect": "fire",
+    "camera_id": "507651c9-1bf1-4d50-ac3a-89f5ab9e3350",
+    "start_frame": 0,
+    "end_frame": 47,
+    "frame_count": 48,
+    "clip_fps": 24.0,
+    "clip_size": [
+      580,
+      326
+    ],
+    "crop": null,
+    "frame_size_fed": [
+      580,
+      326
+    ],
+    "resized": false,
+    "resize": null,
+    "window_seconds": 2.0,
+    "events_package_version": "2.1.0",
+    "events_profile": "ezclip",
+    "events_model_version": "ezclip-32-b14fcc06df29853ddf",
+    "fire_model_version": "yolov5s-gengyanlei-8043e7e490b6",
+    "device": "cpu",
+    "date_utc": "2026-12-21T00:12:11+00:00",
+    "kept_after_min_score": [
+      "fire"
+    ],
+    "passed": true,
+    "diagnostics": {
+      "action_head": [
+        {
+          "other_probability": 0.999147,
+          "action": null
+        }
+      ],
+      "fire_samples": [
+        [
+          0.85317,
+          0.007428
+        ],
+        [
+          0.867984,
+          0.022795
+        ],
+        [
+          0.818662,
+          0.01892
+        ],
+        [
+          0.870109,
+          0.065806
+        ]
+      ],
+      "fire_peak": 0.870109,
+      "fire_sample_order": "[fire, smoke] per sampled frame"
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "record": {
+    "package": "index+search",
+    "model": "reid",
+    "version": "1.0.0",
+    "passed": true
+  },
+  "run": {
+    "clip": "fighting.mp4",
+    "clip_frames": 262,
+    "clip_fps": 30.0,
+    "clip_size": [
+      762,
+      416
+    ],
+    "package_mode": "real",
+    "device": "cpu",
+    "date_utc": "2026-12-20T15:08:41+00:00",
+    "index_call_ms": 41379.1,
+    "tracker_model_version": "shawaf-hybrid-reid-v1",
+    "reid_loaded": true,
+    "reid_calls": 166,
+    "reid_crops": 227,
+    "identity_reference": null,
+    "query": "a person",
+    "hits": [
+      {
+        "video_id": "39b27651-cfb0-4eb8-9172-a25c529786ae",
+        "match_start_ms": 4000,
+        "match_end_ms": 8000,
+        "score": 0.1899840533733368
+      },
+      {
+        "video_id": "39b27651-cfb0-4eb8-9172-a25c529786ae",
+        "match_start_ms": 8000,
+        "match_end_ms": 8733,
+        "score": 0.18513739109039307
+      },
+      {
+        "video_id": "39b27651-cfb0-4eb8-9172-a25c529786ae",
+        "match_start_ms": 0,
+        "match_end_ms": 4000,
+        "score": 0.1847052276134491
+      }
+    ],
+    "hit_fields_ok": true
+  }
+}

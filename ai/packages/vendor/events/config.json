@@ -1,0 +1,107 @@
+{
+  "version": "2.0.0",
+  "default_profile": "ezclip",
+  "event_labels": [
+    "fall",
+    "fight",
+    "running"
+  ],
+  "source_labels": [
+    "Fainting/Falling",
+    "Fighting",
+    "Other",
+    "Running"
+  ],
+  "labels_version": "live_events.v1",
+  "profiles": {
+    "ezclip": {
+      "checkpoint": "ez-head.pt",
+      "shards": [
+        "ez-visual-1.pt",
+        "ez-visual-2.pt",
+        "ez-visual-3.pt",
+        "ez-visual-4.pt"
+      ],
+      "frames": 8,
+      "side": 224,
+      "resize": 224,
+      "interpolation": "BICUBIC",
+      "mean": [
+        0.48145466,
+        0.4578275,
+        0.40821073
+      ],
+      "std": [
+        0.26862954,
+        0.26130258,
+        0.27577711
+      ],
+      "model_version": "ezclip-32-b14fcc06df29853ddf",
+      "base_sha256": "69c9c80eea0f870f560fd9e5cc2515fb0bcf13ec71c3a027a614c8648b1de1fc",
+      "method": "adv_style__standard",
+      "seed": 42,
+      "epoch": 16,
+      "other_cutoff": 0.7,
+      "fall_margin": 1.0,
+      "embedding": {
+        "id": "ezclip-32-b14fcc06df29853ddf/mean_delta",
+        "dimension": 1024,
+        "usage": "internal only",
+        "tokenizer": null
+      }
+    },
+    "x3d": {
+      "checkpoint": "best.pt",
+      "interpolation": "BILINEAR",
+      "fall_margin": 0.0,
+      "frames": 13,
+      "side": 160,
+      "resize": 182,
+      "mean": [
+        0.45,
+        0.45,
+        0.45
+      ],
+      "std": [
+        0.225,
+        0.225,
+        0.225
+      ],
+      "other_cutoff": 0.3,
+      "stage_depths": [
+        3,
+        5,
+        11,
+        7
+      ],
+      "model_version": "x3d-s-28-6458485bc9cd927f2263",
+      "embedding": {
+        "id": "x3d-s-28-6458485bc9cd927f2263/projected_pool",
+        "dimension": 2048,
+        "usage": "internal only",
+        "tokenizer": null
+      }
+    }
+  },
+  "fire": {
+    "frames": 4,
+    "batch": 4,
+    "side": 640,
+    "candidate_confidence": 0.4,
+    "classes": [
+      "fire",
+      "smoke"
+    ],
+    "model_version": "yolov5s-gengyanlei-8043e7e490b6",
+    "source_sha256": "d1eae6859229ac1f5699c60f9445fa054dafc6a2cc59f00fc30ea6379dc3247e"
+  },
+  "weights": {
+    "best.pt": "sha256:45e350de58fa57cba7c651d54aa8f3bb10b1eb0facf977df683c8db5d70fa69e",
+    "ez-head.pt": "sha256:f023a012ccca031528038e39b7823cb5373f79f5a70dd385bb0f9228effb4789",
+    "ez-visual-1.pt": "sha256:feb47d1a03699f1510778ab26db92b3beb1bc3d6012f91aab78cfa481e06c086",
+    "ez-visual-2.pt": "sha256:87f18d90b6096bc696cdfbe426b5d6e9934d726d057f10c6c0b121bfec8f9d7c",
+    "ez-visual-3.pt": "sha256:f9d97e71b563d01e63e98a00e686d3255b1aeb40c3d845d4801b16bbfb092691",
+    "ez-visual-4.pt": "sha256:6eb6998beab1a2fb8b1e7a9b7558c1db8c3979154b1bccf05c1cb3c88532cdb7",
+    "fire.pt": "sha256:1b958e9f5b5de5873debfdd00e26665e7ebf2269b5d2bbc83dd67f7503ca58fc"
+  }
+}
