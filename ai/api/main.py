@@ -1,9 +1,21 @@
 """FastAPI on port 8000. Omar owns the process. Ola owns search, vocabulary, and labels."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
+from fastapi.concurrency import run_in_threadpool
+
+from ai.packages.search import warm_search_encoder
 from ai.api.routes import clip_jobs, health, live_streams, processing_jobs, search, vocabulary
 
-app = FastAPI(title="SHAWAF inference")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await run_in_threadpool(warm_search_encoder)
+    yield
+
+
+app = FastAPI(title="SHAWAF inference", lifespan=lifespan)
 
 app.include_router(health.router)
 app.include_router(clip_jobs.router)

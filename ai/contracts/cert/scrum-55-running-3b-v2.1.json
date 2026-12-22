@@ -1,0 +1,86 @@
+{
+  "record": {
+    "detection_list": {
+      "detections": [
+        {
+          "camera_id": "3e1ae9fc-1e85-43ec-9f9e-2572cdcb271b",
+          "label": "fire",
+          "score": 0.6418344974517822,
+          "frame_index": 302
+        }
+      ]
+    },
+    "registry_entry": {
+      "name": "running",
+      "min_score": 0.7,
+      "min_duration_ms": 1000,
+      "cooldown_s": 30
+    }
+  },
+  "run": {
+    "ticket": "SCRUM-55",
+    "clip": "running.mp4",
+    "expect": "running",
+    "camera_id": "3e1ae9fc-1e85-43ec-9f9e-2572cdcb271b",
+    "start_frame": 240,
+    "end_frame": 339,
+    "frame_count": 100,
+    "clip_fps": 50.0,
+    "clip_size": [
+      1164,
+      2560
+    ],
+    "crop": {
+      "x": 0,
+      "y": 845,
+      "width": 1164,
+      "height": 870,
+      "why": "black bars removed, video area only"
+    },
+    "frame_size_fed": [
+      640,
+      478
+    ],
+    "resized": true,
+    "resize": "cv2.INTER_AREA, long side capped at 640",
+    "window_seconds": 2.0,
+    "events_package_version": "2.1.0",
+    "events_profile": "ezclip",
+    "events_model_version": "ezclip-32-b14fcc06df29853ddf",
+    "fire_model_version": "yolov5s-gengyanlei-8043e7e490b6",
+    "device": "cpu",
+    "date_utc": "2026-12-21T00:12:35+00:00",
+    "kept_after_min_score": [
+      "fire"
+    ],
+    "passed": false,
+    "diagnostics": {
+      "action_head": [
+        {
+          "other_probability": 0.999682,
+          "action": null
+        }
+      ],
+      "fire_samples": [
+        [
+          0.161507,
+          0.002799
+        ],
+        [
+          0.238526,
+          0.003578
+        ],
+        [
+          0.641834,
+          0.004313
+        ],
+        [
+          0.125523,
+          0.001103
+        ]
+      ],
+      "fire_peak": 0.641834,
+      "fire_sample_order": "[fire, smoke] per sampled frame"
+    }
+  }
+}

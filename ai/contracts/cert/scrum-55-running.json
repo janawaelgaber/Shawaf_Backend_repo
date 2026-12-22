@@ -1,0 +1,42 @@
+{
+  "record": {
+    "detection_list": {
+      "detections": []
+    },
+    "registry_entry": {
+      "name": "running",
+      "min_score": 0.7,
+      "min_duration_ms": 1000,
+      "cooldown_s": 30
+    }
+  },
+  "run": {
+    "ticket": "SCRUM-55",
+    "clip": "running.mp4",
+    "expect": "running",
+    "camera_id": "f72634ec-2f40-4501-a1d9-3cb29b275cb5",
+    "start_frame": 125,
+    "end_frame": 174,
+    "frame_count": 50,
+    "clip_fps": 25.0,
+    "clip_size": [
+      3840,
+      2160
+    ],
+    "frame_size_fed": [
+      640,
+      360
+    ],
+    "resized": true,
+    "resize": "cv2.INTER_AREA, long side capped at 640",
+    "window_seconds": 2.0,
+    "events_package_version": "2.0.0",
+    "events_profile": "ezclip",
+    "events_model_version": "ezclip-32-b14fcc06df29853ddf",
+    "fire_model_version": "yolov5s-gengyanlei-8043e7e490b6",
+    "device": "cpu",
+    "date_utc": "2026-12-20T15:10:37+00:00",
+    "kept_after_min_score": [],
+    "passed": false
+  }
+}

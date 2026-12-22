@@ -1,0 +1,68 @@
+{
+  "record": {
+    "detection_list": {
+      "detections": [
+        {
+          "camera_id": "f6c6c25e-d1f4-4964-b4ef-eaf4592d3e98",
+          "label": "fall",
+          "score": 0.9999811886270468,
+          "frame_index": 89
+        }
+      ]
+    },
+    "registry_entry": {
+      "name": "fall",
+      "min_score": 0.65,
+      "min_duration_ms": 500,
+      "cooldown_s": 60
+    }
+  },
+  "run": {
+    "ticket": "SCRUM-52",
+    "clip": "falling.mp4",
+    "clip_note": "falling.mp4 (784x424, 30 fps, 140 frames). Frames 30-89 contain the fall itself (about frames 30-59); the first cert window, 64-123, starts after she is on the floor.",
+    "expect": "fall",
+    "camera_id": "f6c6c25e-d1f4-4964-b4ef-eaf4592d3e98",
+    "start_frame": 30,
+    "end_frame": 89,
+    "frame_count": 60,
+    "clip_fps": 30.0,
+    "clip_size": [
+      784,
+      424
+    ],
+    "crop": null,
+    "frame_size_fed": [
+      784,
+      424
+    ],
+    "resized": false,
+    "resize": null,
+    "window_seconds": 2.0,
+    "events_package_version": "2.0.0",
+    "events_profile": "ezclip",
+    "events_model_version": "ezclip-32-b14fcc06df29853ddf",
+    "fire_model_version": "yolov5s-gengyanlei-8043e7e490b6",
+    "device": "cpu",
+    "date_utc": "2026-12-21T01:28:25+00:00",
+    "kept_after_min_score": [
+      "fall"
+    ],
+    "passed": true,
+    "diagnostics": {
+      "action_head": [
+        {
+          "other_probability": 0.002277,
+          "action": {
+            "label": "fall",
+            "score": 0.999981
+          }
+        }
+      ],
+      "fire_samples": [],
+      "fire_calls": 0,
+      "fire_sample_order": "best fire or smoke score above 0.40, if any",
+      "fire_peak": null
+    }
+  }
+}

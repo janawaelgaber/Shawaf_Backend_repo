@@ -29,6 +29,45 @@ docker compose ps -a
 
 `shawaf_local` is only the local superuser that creates the two application users. Application code does not use it. RabbitMQ is not part of this stack. NestJS runs at `backend:4000` and FastAPI runs at `inference-api:8000`. The local containers apply pending migrations with their respective database roles before starting the APIs. Run `docker compose exec backend npm run seed:local` only in a disposable demo environment. If an older database has tables created outside migrations or failed migrations, inspect and reconcile its history before using it. Preserve existing volumes.
 
+## Real model mode
+
+The default `unconnected` mode keeps the model dependencies optional. It cannot
+produce real search hits or live detections. Follow the [model setup](../ai/README.md#real-ai-packages-scrum-140)
+to install the Python tools and obtain read access to the pinned weights.
+From the repository root in PowerShell, with the Python environment active, run
+
+```powershell
+python -m ai.packages.tools.download_weights
+python -m ai.packages.tools.download_weights --verify
+```
+
+Resolve any failed verification before continuing. Keep weights on the host.
+During a local cold start under disk load, new PostgreSQL storage took over
+three minutes to initialize and loading the text encoder took over seven.
+The local Compose setting `LOCAL_START_PERIOD` gives both health checks a
+ten-minute grace period. Docker accepts a successful probe immediately.
+Tune it to the host. API deadlines and task retry settings stay unchanged.
+
+```powershell
+$env:PACKAGE_MODE = "real"
+docker compose -f deployment/docker-compose.yml up -d --build
+docker compose -f deployment/docker-compose.yml ps -a
+docker compose -f deployment/docker-compose.yml logs --tail=30 inference-api
+```
+
+Wait for `inference-api` to become healthy before uploading or searching. It loads
+the text encoder before serving the first request and stops on missing or invalid
+search weights in real mode. The image installs CPU PyTorch. The GPU profile
+routes tasks to a separate queue and requires an appropriate runtime and build
+to execute on GPU hardware.
+
+The API, pipeline workers and live worker mount the vendor directory read-only.
+The API and pipeline workers share the package's private SQLite index in
+`retrieval-data`. Preserve this volume together with the database and media.
+PostgreSQL still owns the application history and analytics records.
+To switch back, set `$env:PACKAGE_MODE = "unconnected"` and rerun the Compose build. Keep all model services in the
+same mode. See the [integration report](../PHASE1-INTEGRATION.md) for model limits.
+
 ## Env file
 
 `deployment/.env.example` holds the local values. Copy it where it is needed:
@@ -76,7 +115,7 @@ docker compose up -d --build inference-api inference-worker-cpu inference-beat
 | `inference-beat` | Celery scheduler. |
 | `proxy` | Nginx on host port 80. Requests under `/internal/` return HTTP 403 through the proxy. |
 
-PostgreSQL and MinIO use named volumes to preserve local data across container restarts. The current proxy configuration covers the internal-route guard. Public NestJS forwarding is pending integration.
+PostgreSQL and MinIO use named volumes to preserve local data across container restarts. Nginx forwards `/api/` to `backend:4000` and rejects `/internal/` on its public port.
 
 ## Verify the stack
 

@@ -5,11 +5,24 @@ x-media-env: &media-env
   S3_BUCKET: "${S3_BUCKET:-shawaf-media}"
   PACKAGE_MODE: "${PACKAGE_MODE:-unconnected}"
 
+x-inference-build: &inference-build
+  context: ..
+  dockerfile: deployment/Dockerfile
+  args:
+    PACKAGE_MODE: "${PACKAGE_MODE:-unconnected}"
+
+# SCRUM-140. Model files stay on the host. The index belongs to the package
+# and is shared by the service that queries it and the workers that write it.
+x-vendor: &vendor ../ai/packages/vendor:/app/ai/packages/vendor:ro
+x-index: &index retrieval-data:/var/lib/shawaf
+
 services:
   postgres:
     image: postgres:16
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shawaf_local", "-d", "shawaf"]
+      # Grant cold local volumes time to initialize. A successful probe ends this early.
+      start_period: "${LOCAL_START_PERIOD:-10m}"
       interval: 2s
       timeout: 2s
       retries: 30
@@ -98,16 +111,17 @@ services:
     command: ["sh", "-ec", "./node_modules/.bin/prisma migrate deploy && exec node dist/main.js"]
 
   inference-api:
-    build:
-      context: ..
-      dockerfile: deployment/Dockerfile
+    build: *inference-build
     environment:
       <<: *media-env
+      SHAWAF_NLP_DB: /var/lib/shawaf/retrieval-v1.sqlite3
       AI_DATABASE_URL: "postgresql://shawaf_ai:shawaf_ai@postgres:5432/shawaf"
       CELERY_BROKER_URL: "${CELERY_BROKER_URL:-redis://redis:6379/0}"
       NEST_TO_AI_HMAC_SECRET: "${NEST_TO_AI_HMAC_SECRET:-local-nest-to-ai}"
       FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-}"
     volumes:
+      - *vendor
+      - *index
       - ./minio:/opt/shawaf/minio:ro
     ports:
       - "8000:8000"
@@ -126,40 +140,44 @@ services:
         exec uvicorn ai.api.main:app --host 0.0.0.0 --port 8000
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/internal/v1/health/live', timeout=2)"]
+      # Allow for offline weight verification on slow development machines.
+      start_period: "${LOCAL_START_PERIOD:-10m}"
       interval: 5s
       timeout: 3s
       retries: 12
 
   inference-worker-cpu:
-    build:
-      context: ..
-      dockerfile: deployment/Dockerfile
+    build: *inference-build
     command: ["celery", "-A", "ai.workers.celery_app:celery_app", "worker", "--loglevel=info", "-Q", "pipeline.cpu,media.clips,callbacks"]
     environment:
       <<: *media-env
+      SHAWAF_NLP_DB: /var/lib/shawaf/retrieval-v1.sqlite3
       AI_DATABASE_URL: "postgresql://shawaf_ai:shawaf_ai@postgres:5432/shawaf"
       AI_TO_NEST_HMAC_SECRET: "${AI_TO_NEST_HMAC_SECRET:-local-ai-to-nest}"
       CELERY_BROKER_URL: "${CELERY_BROKER_URL:-redis://redis:6379/0}"
+    volumes:
+      - *vendor
+      - *index
     depends_on:
       - redis
 
   inference-worker-gpu:
     profiles: ["gpu"]
-    build:
-      context: ..
-      dockerfile: deployment/Dockerfile
+    build: *inference-build
     command: ["celery", "-A", "ai.workers.celery_app:celery_app", "worker", "--loglevel=info", "-Q", "pipeline.gpu", "--concurrency=1"]
     environment:
       <<: *media-env
+      SHAWAF_NLP_DB: /var/lib/shawaf/retrieval-v1.sqlite3
       AI_DATABASE_URL: "postgresql://shawaf_ai:shawaf_ai@postgres:5432/shawaf"
       CELERY_BROKER_URL: "${CELERY_BROKER_URL:-redis://redis:6379/0}"
+    volumes:
+      - *vendor
+      - *index
     depends_on:
       - redis
 
   inference-live:
-    build:
-      context: ..
-      dockerfile: deployment/Dockerfile
+    build: *inference-build
     command: ["python", "-m", "ai.live.worker"]
     environment:
       AI_DATABASE_URL: "postgresql://shawaf_ai:shawaf_ai@postgres:5432/shawaf"
@@ -167,6 +185,8 @@ services:
       PACKAGE_MODE: "${PACKAGE_MODE:-unconnected}"
       LIVE_WORKER_ID: "${LIVE_WORKER_ID:-live-0}"
       LIVE_SEED_FIXTURES: "${LIVE_SEED_FIXTURES:-0}"
+    volumes:
+      - *vendor
     depends_on:
       inference-api:
         condition: service_healthy
@@ -183,6 +203,7 @@ services:
       - redis
 
 volumes:
+  retrieval-data:
   postgres-data:
   minio-data:
 

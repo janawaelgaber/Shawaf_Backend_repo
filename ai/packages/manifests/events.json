@@ -1,7 +1,7 @@
 {
   "name": "events",
-  "version": "1.0.0",
-  "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "version": "2.0.0",
+  "hash": "sha256:f52ee0384165f832d8ad356043786cbb98eccade99678c653ec8d3f46c74cee7",
   "input_schema": "events.input.v1",
   "output_schema": "events.output.v1"
 }

@@ -25,17 +25,50 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+  "Pillow>=11,<13",
   "pytest>=8.0",
   "openapi-schema-validator>=0.6",
   "openapi-spec-validator>=0.7",
   "httpx>=0.27,<1",
   "datamodel-code-generator==0.99.0",
 ]
+# SCRUM-140: what the AI team's packages in ai/packages/vendor/ need with PACKAGE_MODE=real.
+# Not installed by CI. Weights are fetched separately by ai/packages/tools/download_weights.py.
+# CPU-only torch: pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[dev,models]"
+models = [
+  "torch>=2.6,<3",
+  "torchvision>=0.21,<1",
+  "timm==1.0.32",
+  "av==16.1.0",
+  "open_clip_torch==3.3.0",
+  "safetensors>=0.6.2,<1",
+  "numpy>=1.26,<3",
+  "Pillow>=11,<13",
+  "pydantic>=2.10,<3",
+  "scipy>=1.13,<2",
+  "opencv-python-headless>=4.10,<5",
+  # ultralytics also pulls opencv-python; both install cv2, so keep it on the same major version.
+  "opencv-python>=4.10,<5",
+  "ultralytics==8.4.185",
+  "huggingface_hub>=0.34,<3",
+]
 
 [tool.setuptools.packages.find]
 where = [".."]
 include = ["ai*"]
 
+[tool.setuptools.package-data]
+# Non-Python files the vendor code reads at run time (configs, hash inventories, tokenizer).
+# Weights (*.pt, *.pth, *.safetensors) are deliberately not listed.
+"*" = ["*.json", "*.yaml", "*.txt", "*.gz", "*.html"]
+
+[tool.setuptools.exclude-package-data]
+# Certification records (SCRUM-39 to SCRUM-55) stay in the repository and are not shipped.
+"ai.contracts.cert" = ["*.json"]
+
 [tool.pytest.ini_options]
 pythonpath = [".."]
 testpaths = ["tests"]
+markers = [
+  "db: needs a disposable Postgres in TEST_DATABASE_URL; skipped when it is not set",
+]

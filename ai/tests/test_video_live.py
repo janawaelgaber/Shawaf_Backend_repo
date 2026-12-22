@@ -92,3 +92,35 @@ def test_unconnected_does_not_raise_alert(monkeypatch):
     monkeypatch.setattr(worker, "record_event", record)
     worker.analyze(camera, RuleGate(camera.camera_id, camera.rules), [(0, object())], fixture=True)
     record.assert_not_called()
+
+
+def test_one_decision_per_window_preserves_duration_and_cooldown(monkeypatch):
+    """The real package reports at most one hit in an entire frame window."""
+    from ai.contracts.packages import DetectionList
+
+    camera = worker.seed_cameras("test")[0]
+    camera.rules = [dict(label="fight", min_score=.7, min_duration_ms=1000, cooldown_s=60)]
+    gate = RuleGate(camera.camera_id, camera.rules)
+    record = Mock(return_value=True)
+    monkeypatch.setattr(worker, "record_event", record)
+
+    def window(t, score=.9, index=7):
+        hits = [] if score is None else [
+            Detection(camera_id=camera.camera_id, label="fight", score=score, frame_index=index)
+        ]
+        monkeypatch.setattr(worker, "detect_events", lambda *_: DetectionList(detections=hits))
+        worker.analyze(camera, gate, [(t+i/16, object()) for i in range(8)])
+
+    window(0)
+    window(.5, None)
+    window(1)
+    window(1.5, .69)
+    window(2)
+    window(2.5, index=8)
+    window(3)
+    window(3.5)
+    record.assert_not_called()
+    window(4)
+    record.assert_called_once()
+    window(4.5)
+    record.assert_called_once()

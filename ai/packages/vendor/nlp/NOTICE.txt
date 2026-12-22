@@ -1,0 +1,18 @@
+SHAWAF retrieval reference integration, research use only.
+
+Model by Mohamed Bassat (BASSAT-BASSAT)
+https://huggingface.co/bassatbassat/pe-core-b16-person-text-retrieval
+Revision a218b8aea45e184029694ce20da1dc19c0ba0abf
+Original artifact shipped/open_clip_fp16.safetensors
+SHA-256 dd186bf0419be3c3ebb2386ae0c21bdc081243500e19d683023dd250a6e9f10b
+Model card license_name is research-only. Use only for informed and authorized research.
+No public redistribution or commercial deployment rights are asserted by this package.
+The original FP16 tensors are split without quantization or further fine-tuning.
+The merged WiSE-FT alpha is 0.5. The optional temporal head is not used.
+
+Reference project
+https://github.com/BASSAT-BASSAT/Benchmarking-Video-Image-language-models-for-Tracklet-retrieval-/tree/bff2eec8f9334344a2b0cdf9a6d2947e02f5be59
+Pretrained model architecture and transform settings
+https://huggingface.co/timm/PE-Core-B-16/tree/0038414f37721c5eafc1a5e0da802d291c909de3
+BPE vocabulary from open_clip_torch 3.3.0, see LICENSE-OpenCLIP.txt.
+The included inference adapters implement the SHAWAF Phase 1 API.

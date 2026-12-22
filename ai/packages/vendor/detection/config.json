@@ -1,0 +1,22 @@
+{
+  "version": "1.0.0",
+  "source_repository": "https://github.com/abdelmoatyyy/shawaf_pipeline",
+  "source_commit": "86432e52a63d0a31cf5a268c639b457598aeca6b",
+  "ultralytics_version": "8.4.185",
+  "roles": {
+    "best.pt": "person detector (Ultralytics YOLO)",
+    "attributes_best.pt": "person attribute model"
+  },
+  "weights": {
+    "attributes_best.pt": "sha256:b06a7f7682802d13a70ab212cdbc09dcfbc4b4e525711ed165a90e2dd01a6105",
+    "best.pt": "sha256:815e7109a53937abf1c61964410e42ed4b0fc2ed8bc216ecc9cb7a092bffaa87"
+  },
+  "sizes": {
+    "attributes_best.pt": 111474453,
+    "best.pt": 20292677
+  },
+  "sources": {
+    "attributes_best.pt": "ShawafDetection/attributes_best.pt",
+    "best.pt": "ShawafDetection/best.pt"
+  }
+}

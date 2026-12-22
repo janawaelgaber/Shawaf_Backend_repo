@@ -1,0 +1,15 @@
+Internal SHAWAF handoff. Code licenses alone do not establish redistribution rights for third-party datasets or weights.
+Source: shawaf_pipeline (https://github.com/abdelmoatyyy/shawaf_pipeline), commit 86432e52a63d0a31cf5a268c639b457598aeca6b.
+File hashes and sizes are in config.json.
+
+Source team
+SHAWAF tracking team (ShawafObjectTracking repository): best_params.json (ShawafHybrid) and
+reid/best_params_reid.json, reid/reid_calibration.json (ShawafHybrid + ReID).
+SHAWAF ReID team: reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth (OSNet-AIN x1.0) and its
+.pth.json metadata.
+
+Ultralytics
+The tracker runs on detections from the person detector (detection/best.pt), an Ultralytics YOLO
+checkpoint saved with ultralytics 8.4.185 and loaded through the ultralytics package. Ultralytics
+is licensed under AGPL-3.0. An Ultralytics Enterprise License must be bought before release;
+until then these files are for internal SHAWAF use only.

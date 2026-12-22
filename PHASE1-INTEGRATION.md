@@ -1,10 +1,46 @@
 # SHAWAF Phase 1 integration record
 
-**Local verification passed for the paths below. Real model acceptance is pending.** Keep this branch local until the remaining package work is available. No Jira changes are needed to reproduce these results.
+## Five-member checkout
+
+This local merge adds Ola's branch `d31e98b` to the four-member integration at `eaac7fa`. The GitHub heads at comparison were Jana `0b4e219`, Rokayya `152ad1b`, Labib `49bdbbc`, Ola `d31e98b` and Omar `690f7d5`. Omar's local snapshot `0389cf0` is included as well. The remote main branch was `690f7d5`.
+
+### Merge decisions
+
+- [AI guide](ai/README.md) keeps the worker setup and the model team's operating instructions and evidence.
+- [Search](ai/api/routes/search.py) uses the [shared HMAC verifier](ai/api/security/hmac.py) and the checked package response. Missing signature headers return the existing 401 error. The SCRUM-49 mismatch check logged `EMBEDDING_SPACE_MISMATCH`, returned zero hits and recorded a zero count. It added no error field.
+- [Live worker](ai/live/worker.py) measures duration across scored observations. The vendor can return one detection for a frame window. Treating the remaining frames as negatives used to reset duration before the next window. A [regression test](ai/tests/test_video_live.py) reproduced the missed alert and checks interruption, threshold and cooldown.
+- [Deployment](deployment/README.md#real-model-mode) mounts the same private retrieval index in FastAPI and the pipeline workers. The opt-in image installs model dependencies and mounts weights read-only. Downloaded weights remain outside Git and the build context.
+- [Search startup](ai/api/main.py) prepares the verified encoder in real mode. On the first attempt the cold request exceeded the NestJS deadline and returned 502. A second query worked. Loading the model during startup keeps that cost out of the request. The [startup tests](ai/tests/test_search_startup.py) cover both modes and reject unverified packages.
+- Added the missing development dependency for image fixtures and made the tracking inventory use LF on Windows. The model team's files under `ai/packages/vendor/` are unchanged.
+
+### Local evidence
+
+| Test | Evidence |
+|---|---|
+| Automated checks | 373 Python and contract tests, 53 Jest, 70 Vitest and 16 Node integration tests. All 512 passed. No skipped tests. The NestJS build and Prisma client generation succeeded. |
+| Contracts | All three OpenAPI files validated. Checked Compose configuration for both package modes and the optional GPU profile. |
+| Fresh data | Prisma applied eight migrations. Alembic reached head with the analytics role. Both roles were denied cross-schema creation. Storage rejected unsigned object access. |
+| Controlled service walkthrough | Tested credentials, current camera grants and revocation, foreign video access, upload, seal replay, failed processing, signed callbacks, saved search, signed clip playback and repeated monitoring requests. The fixture path with controlled model predictions stored one alert during cooldown. |
+| Real retrieval | Verified all 31 locked weights. The offline retrieval checker passed on generated video fixtures with scoped queries and removal. The service test indexed a 35-second upload with the real tracking and NLP packages, returned nine ranked moments, reopened the saved results and downloaded a signed 8-second clip. All callbacks in the final walkthrough reached the delivered state. The temporary Windows harness restarted the processing worker between indexing and clip work to fit host memory. |
+| Real live inference | Read a local fighting test video with FrameSource. The real detector and worker used the registry rules and eight-frame windows. A fight first appeared at 0.767 seconds of video and reached the duration gate at 1.835 seconds. One signed callback was delivered and one new alert was visible through NestJS. A separate no-incident control passed. These fixture tests cover wiring and timing only. |
+| Compose | Built the model image during integration and built the final base image and NestJS image. The first fresh Compose start under disk load exhausted PostgreSQL health retries during initialization. With the local start grace configured, a second run from new volumes succeeded in unconnected mode. Public and internal readiness both returned 200 with all dependencies up. Nginx returned 403 on the internal route and the Celery CPU worker answered ping. The real model workflows ran on the host with disposable PostgreSQL, Redis and object storage containers. The full real-mode Compose stack remains untested. |
+
+**Timing limits.** A first query still returned HTTP 502 during a concurrent Docker build after encoder warm-up was added. A subsequent query worked. Once builds stopped, a new API process served the first request in 2.08 seconds using the same real index, returned nine moments and delivered a signed five-second clip. This is one local measurement. The five-second client deadline remains unchanged. Retest under load before deployment. One readiness sample under heavy I/O reported the bucket down, then all dependencies came up without changing credentials or data. Wait for the readiness fields before the demo.
+
+### Open checks and model limitations
+
+- The [model handoff](ai/contracts/ai-integration-mismatches.md) and [saved certificates](ai/contracts/cert/) are evidence from Ola's branch. The original certification videos are not in Git. Keep these results separate from the local runs above.
+- [SCRUM-55](https://shawaf.atlassian.net/browse/SCRUM-55) did not pass on either running clip. One processed window scored fire at 0.642, above 0.60. This is a false model candidate. The duration rule affects whether the worker actually sends an alert. [SCRUM-54](https://shawaf.atlassian.net/browse/SCRUM-54) passed for a close view and missed a smaller distant fire. The model team should also review the early fight prediction on a fall, the conditional action scores and clean fall footage. Retain the supplied events 2.0.0 release while the 2.1.0 fire-priority regression is open.
+- [SCRUM-53](https://shawaf.atlassian.net/browse/SCRUM-53) remains Phase 1 in Jira. The handoff records a team deferral to Phase 2. Confirm scope with the owner. `crowd_formation` remains in the registry but this model cannot return it. Neither SCRUM-53 nor SCRUM-55 is a dependency of SCRUM-140 or SCRUM-99.
+- [SCRUM-99](https://shawaf.atlassian.net/browse/SCRUM-99) requires a single real-stack run and `apps/backend/test/phase1-one-run.spec.ts`. That file is absent. Separate service checks do not certify that ticket. Hardware RTSP streaming, production load and hosted CI remain unverified.
+
+## Previous four-member integration (historical)
+
+The source notes, original test counts and Jira snapshot below refer to the earlier integration only. The five-member results above supersede its test counts and model availability.
 
 ## Sources and merge
 
-The starting point was `main` at `690f7d5`. The local integration branch includes Jana `0b4e219`, Labib `49bdbbc`, Rokayya `152ad1b` and Omar's local snapshot `0389cf0` on top of remote Omar `690f7d5`. The original working copy was preserved. No new commits were fetched or merged from Ola's branch. Shared interfaces and the analytics migration already on the base remain available.
+The starting point was `main` at `690f7d5`. The local integration branch includes Jana `0b4e219`, Labib `49bdbbc`, Rokayya `152ad1b` and Omar's local snapshot `0389cf0` on top of remote Omar `690f7d5`. The original working copy was preserved. Ola's changes arrived in the five-member merge above. Shared interfaces and the analytics migration already on the base remain available.
 
 Two files needed conflict resolution. [The backend guide](apps/backend/README.md) retains the authentication and media sections. [SearchModule](apps/backend/src/search/search.module.ts) keeps saved search and imports the shared video scope through VideosModule.
 
@@ -39,13 +75,13 @@ For startup and local checks use [deployment](deployment/README.md). For tests u
 
 ## Remaining boundaries
 
-- SCRUM-140 and the real AI package integration are outside this merge. Jana's SCRUM-99 requires the actual packages and all of its dependencies. The separate walkthrough with simulated model results cannot certify SCRUM-99, model accuracy, GPU execution or a physical camera.
+- The earlier four-member run predated SCRUM-140. Jana's SCRUM-99 requires the actual packages and all of its dependencies. The separate walkthrough with simulated model results cannot certify SCRUM-99, model accuracy, GPU execution or a physical camera.
 - SCRUM-32 and SCRUM-123 show metadata and require a completed file. The branch already transferred that file using multipart form data. The public description preserves that transport. Confirm the file field with the frontend before client handoff.
 - Refresh sessions and pending invitations are still in memory. The invitation notifier is a stand-in. Restart persistence for these and external email delivery were not demonstrated.
 - The migration checks used empty disposable databases. Inspect previous failed migrations or manually created tables before adopting this chain on an existing volume. Never reset a shared database to reproduce this test.
 - Slow dependency timing, default shutdown behavior under long operations and hosted GitHub CI were not certified by this run. No Phase 2 implementation was required.
 
-## Jira snapshot
+## Historical Jira snapshot for the original four branches
 
 ### Jana Wael
 

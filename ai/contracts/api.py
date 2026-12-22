@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -13,7 +14,7 @@ class SearchRequest(BaseModel):
     query_text: str
     authorized_video_ids: list[UUID]
     identity_reference: str | None = None
-    include_tentative: bool = True
+    include_tentative: Literal[True] = True
     limit: int = Field(default=10, ge=1)
 
 

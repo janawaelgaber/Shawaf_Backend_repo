@@ -92,8 +92,15 @@ def analyze(camera, gate, samples, *, fixture=False):
     detected = detect_events(camera.camera_id, [frame for _, frame in samples])
     grouped = defaultdict(list)
     for detection in detected.detections:
-        grouped[detection.frame_index].append(detection)
-    for index, (timestamp, _) in enumerate(samples):
+        if 0 <= detection.frame_index < len(samples):
+            grouped[detection.frame_index].append(detection)
+    # The model scores a window, typically reporting only one source index.
+    # Unscored frames are not negative votes. An empty window breaks continuity.
+    if not grouped:
+        gate.interrupted()
+        return
+    for index in sorted(grouped):
+        timestamp = samples[index][0]
         for detection in gate.confirmed(grouped[index], timestamp):
             label = detection.label.value
             if record_event(camera, detection, gate.rules[label]["cooldown_s"], fixture=fixture):

@@ -1,0 +1,23 @@
+Internal SHAWAF handoff. See the adjacent notices and licenses for attribution.
+Code licenses alone do not establish redistribution rights for third-party datasets or weights.
+
+X3D-S
+Copyright (c) Facebook, Inc. and its affiliates. All Rights Reserved.
+Apache License 2.0. See LICENSE-PyTorchVideo.txt.
+https://github.com/facebookresearch/pytorchvideo/tree/2ac6ed361309cb25144636ad82dd8bd6a4970e0c
+Functional inference path, removal of the K400 classifier and two trained heads.
+The best.pt file is the SHAWAF X3D-S checkpoint from run 28.
+
+EZ-CLIP
+See LICENSE-EZ-CLIP.txt. Reference revision 2f4d6228b83c96f2c889ff568beda070358f0874.
+K400 visual weights from Google Drive file 19QNGgaZjPyq0yz7XJGFccS7MV09KMY_K.
+Visual tensors are partitioned into four files. Text components are omitted.
+The internal SHAWAF run 32 head uses mean and temporal difference features.
+
+Fire and smoke
+See LICENSE-Fire.txt. Upstream YOLOv5s checkpoint and source:
+https://github.com/gengyanlei/fire-smoke-detect-yolov4/blob/98b1fec0f82e09d67ef5fc657a80eaf0b1450360/yolov5/best.pt
+Git blob 8043e7e490b698b8da2052300e1e8d2870026e82
+Original SHA-256 d1eae6859229ac1f5699c60f9445fa054dafc6a2cc59f00fc30ea6379dc3247e
+fire.pt contains a tensor-only export. The original pickled modules are not required.
+The functional inference path computes the top fire or smoke confidence without exporting boxes.

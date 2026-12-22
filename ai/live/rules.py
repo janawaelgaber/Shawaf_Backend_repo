@@ -1,4 +1,4 @@
-"""SCRUM-118. Apply each camera's thresholds to consecutive frames."""
+"""SCRUM-118. Apply each camera's thresholds to consecutive model observations."""
 
 from ai.contracts.packages import Detection
 

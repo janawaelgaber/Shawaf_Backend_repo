@@ -1,0 +1,224 @@
+{
+  "repo": "SHAWAFF/shawaf-backend",
+  "revision": "05e79d646459c433271c99c079df42b70211140f",
+  "note": "SCRUM-140. Every AI weight file, pinned by SHA-256. attributes_best.pt is not used (no place in the contract). The revision stays 05e79d6. Its events and nlp files are hash-identical to the AI team's pinned revision 2a98d39d2d5938624377a17eb7fee7e1ed242965 (Event-detection-Benchmarking a45fe32, ai/tools/download_weights.py): the events/config.json and nlp/config.json hashes are the same at both, checked offline 21 Dec 2026. The detection and tracking weights are also pinned in ai/packages/tracks.artifacts.json, which is checked at load time.",
+  "files": [
+    {
+      "group": "detection",
+      "path": "ai/packages/vendor/detection/best.pt",
+      "hf_path": "ai/packages/vendor/detection/best.pt",
+      "sha256": "sha256:815e7109a53937abf1c61964410e42ed4b0fc2ed8bc216ecc9cb7a092bffaa87",
+      "size": 20292677
+    },
+    {
+      "group": "events",
+      "path": "ai/packages/vendor/events/best.pt",
+      "hf_path": "ai/packages/vendor/events/best.pt",
+      "sha256": "sha256:45e350de58fa57cba7c651d54aa8f3bb10b1eb0facf977df683c8db5d70fa69e",
+      "size": 12986246
+    },
+    {
+      "group": "events",
+      "path": "ai/packages/vendor/events/ez-head.pt",
+      "hf_path": "ai/packages/vendor/events/ez-head.pt",
+      "sha256": "sha256:f023a012ccca031528038e39b7823cb5373f79f5a70dd385bb0f9228effb4789",
+      "size": 417637
+    },
+    {
+      "group": "events",
+      "path": "ai/packages/vendor/events/ez-visual-1.pt",
+      "hf_path": "ai/packages/vendor/events/ez-visual-1.pt",
+      "sha256": "sha256:feb47d1a03699f1510778ab26db92b3beb1bc3d6012f91aab78cfa481e06c086",
+      "size": 47245877
+    },
+    {
+      "group": "events",
+      "path": "ai/packages/vendor/events/ez-visual-2.pt",
+      "hf_path": "ai/packages/vendor/events/ez-visual-2.pt",
+      "sha256": "sha256:87f18d90b6096bc696cdfbe426b5d6e9934d726d057f10c6c0b121bfec8f9d7c",
+      "size": 44336811
+    },
+    {
+      "group": "events",
+      "path": "ai/packages/vendor/events/ez-visual-3.pt",
+      "hf_path": "ai/packages/vendor/events/ez-visual-3.pt",
+      "sha256": "sha256:f9d97e71b563d01e63e98a00e686d3255b1aeb40c3d845d4801b16bbfb092691",
+      "size": 44336811
+    },
+    {
+      "group": "events",
+      "path": "ai/packages/vendor/events/ez-visual-4.pt",
+      "hf_path": "ai/packages/vendor/events/ez-visual-4.pt",
+      "sha256": "sha256:6eb6998beab1a2fb8b1e7a9b7558c1db8c3979154b1bccf05c1cb3c88532cdb7",
+      "size": 44336811
+    },
+    {
+      "group": "events",
+      "path": "ai/packages/vendor/events/fire.pt",
+      "hf_path": "ai/packages/vendor/events/fire.pt",
+      "sha256": "sha256:1b958e9f5b5de5873debfdd00e26665e7ebf2269b5d2bbc83dd67f7503ca58fc",
+      "size": 14670467
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-01.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-01.safetensors",
+      "sha256": "sha256:e940ab45a7456d7c403a47c206d80775efae6c9fb9a143911331ea8051f7b87d",
+      "size": 35897866
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-02.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-02.safetensors",
+      "sha256": "sha256:59e2a90c5029262400ca3f9bf5bbc4d754743b581fc6394fca2b0af5f13c938c",
+      "size": 33730672
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-03.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-03.safetensors",
+      "sha256": "sha256:173f7fa3f7d0ea9e079e271ba63635d89b6d980d04e0ca293f311085d826dda1",
+      "size": 42140784
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-04.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-04.safetensors",
+      "sha256": "sha256:e829884d237a3d258fdd67d19af7f3c3efebb9c6ec7f6902f372a99e3a990a69",
+      "size": 41979696
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-05.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-05.safetensors",
+      "sha256": "sha256:3b875e7ba32cf176fa24fbf93c3a407fa9aed07ff1d3594a57ad39ba36718372",
+      "size": 41992664
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-06.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-06.safetensors",
+      "sha256": "sha256:3674ec6b6ef532f5b08c1bebeff4cbcff6f06f5a44fb0d629d0935acc77623f5",
+      "size": 41996776
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-07.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-07.safetensors",
+      "sha256": "sha256:678d672055b434975a5e172a49a1ec5f22b30c044d98537208152e1d617beb4f",
+      "size": 41979712
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-08.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-08.safetensors",
+      "sha256": "sha256:48db335fc18de1f4620a4b7bfd1beca68740add560085aef218fee92d53eea04",
+      "size": 41992664
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-09.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-09.safetensors",
+      "sha256": "sha256:bc279ccd7f18ac58ab6977081ce00462623563a88527291dccf40e455c6ed679",
+      "size": 41996776
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-10.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-10.safetensors",
+      "sha256": "sha256:4718f41cfcd1a480ee092a0960092d96a97f8d2659c74ca742aeab77355b50d1",
+      "size": 41979712
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-11.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-11.safetensors",
+      "sha256": "sha256:b6502164fcc0634e47bf1ba0ea3508468ccafcde30f4935dda3eaef213de5f22",
+      "size": 41992648
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-12.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-12.safetensors",
+      "sha256": "sha256:7aeb024b98816b5b83f3a63221f869cefe3666b0d33b4882c743760e730e094d",
+      "size": 41996776
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-13.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-13.safetensors",
+      "sha256": "sha256:44f3c5bc33ef11ea416b32a6a87e28c7323ee51359ecb4b263569fd5a13a7c42",
+      "size": 41979712
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-14.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-14.safetensors",
+      "sha256": "sha256:a6f9576600125c7ab79b026faada222d91f93109eb115558236ae7b6226ee881",
+      "size": 41992640
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-15.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-15.safetensors",
+      "sha256": "sha256:4237e638203b60bd8afc150e772936e822f3b0749c8ee86434ae75d70fcedfde",
+      "size": 41996752
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-16.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-16.safetensors",
+      "sha256": "sha256:cf6b9b867332bf8ae6212a08dcd2f1a5f0cf216ea9270e3cbd1a292d0722eb91",
+      "size": 41979696
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-17.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-17.safetensors",
+      "sha256": "sha256:e99e0ed1676ac66298a91ae738fbb041d0709ce014194eaa81b5a96aa6c617ef",
+      "size": 41992640
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-18.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-18.safetensors",
+      "sha256": "sha256:8493cf118075bad263ce1b8ca4e2001d4429f4e9242732fdd70d85a5fa85b938",
+      "size": 41472688
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-19.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-19.safetensors",
+      "sha256": "sha256:b6766c2a585e81f69137fb82b32c457b585745be36f3b97a0e121068e61cd102",
+      "size": 42531008
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-20.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-20.safetensors",
+      "sha256": "sha256:65e948e330b1a4e433f0523ff01f0e5d54b8172a0e28aca7734fa25d76e96ab7",
+      "size": 42530984
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-21.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-21.safetensors",
+      "sha256": "sha256:f3fc3f4a3f834e7e1fad9997bbd695a4181d5378ac76a53ab7f2fd581b3524f6",
+      "size": 42530984
+    },
+    {
+      "group": "nlp",
+      "path": "ai/packages/vendor/nlp/weights/pe-22.safetensors",
+      "hf_path": "ai/packages/vendor/nlp/weights/pe-22.safetensors",
+      "sha256": "sha256:7959b5ff17359cb65443551fec949cac11b8d5316e929f8880045efe22ba5eaf",
+      "size": 26688272
+    },
+    {
+      "group": "tracking",
+      "path": "ai/packages/vendor/tracking/reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth",
+      "hf_path": "ai/packages/vendor/tracking/reid/03_backbones_R0__OSNet_R0__seed2__model_best.pth",
+      "sha256": "sha256:ab5dc77a0cd61af1fef86e88eed66dd30676b352864e3a62585a561a894c5cd2",
+      "size": 85160997
+    }
+  ]
+}
