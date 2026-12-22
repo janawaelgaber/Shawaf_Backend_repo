@@ -152,3 +152,7 @@ The events package in use is **2.0.0** (`315349b`). 2.1.0 (`a45fe32`) was tried 
 - Phase 2, not started: SCRUM-101.
 
 Item numbers refer to [`contracts/ai-integration-mismatches.md`](contracts/ai-integration-mismatches.md).
+
+## Live stream adapter
+
+The [standalone worker](live/worker.py) uses [rolling windows](live/windows.py) and [the two inference heads](packages/event_stream.py) from the verified events 2.0.0 bundle. The desktop Testing directory is not required at runtime. Keep the version check and revalidate both heads before upgrading the events package. See [local verification](../docs/testing/README.md) for the real fixture and RTSP paths.

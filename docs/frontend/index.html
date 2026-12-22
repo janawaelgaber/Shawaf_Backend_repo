@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SHAWAF | Frontend API</title>
+<link rel="stylesheet" href="./assets/swagger-ui.css">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#13273b;background:#fcfdfd;font:16px/1.52 system-ui,sans-serif}
+header{background:#0c2033;color:white;border-bottom:4px solid #12c5ac}
+nav,.panel{max-width:1460px;margin:auto;padding:22px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:.17em;font-size:21px}
+.label{color:#94e6db;font-size:13px;letter-spacing:.08em;text-transform:uppercase;margin-right:auto}
+nav a{font-size:14px;font-weight:600;color:#f2fffd;text-underline-offset:5px}
+.panel{border-bottom:1px solid #d6e1e5;font-size:14px;gap:8px 16px}
+.panel b{background:#e0f5f2;color:#145e55;border-radius:4px;padding:5px 10px}
+.panel code{white-space:normal;overflow-wrap:anywhere}
+.swagger-ui .info{margin:26px 0 20px}.swagger-ui .info .title{font-size:30px;color:#11283d}
+.swagger-ui .scheme-container{padding:12px 0;box-shadow:none;border-bottom:1px solid #e1ebef}
+.swagger-ui .opblock-tag{font-size:19px}.swagger-ui .opblock .opblock-summary-path{overflow-wrap:anywhere}
+.swagger-ui .opblock-tag small{font-size:13px}.swagger-ui .btn.authorize{color:#056150;border-color:#056150}
+@media(max-width:700px){.swagger-ui .opblock-summary-description,.swagger-ui .opblock-tag small{display:none}.swagger-ui .opblock .opblock-summary-path{font-size:12px;max-width:66%}.swagger-ui .info .title{font-size:22px}nav,.panel{padding:15px}}
+</style>
+</head>
+<body>
+<header><nav aria-label="Integration files">
+<span class="brand"><svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="#37dfc2" stroke-width="2.4"><path d="M4 13V4h9m10 0h9v9M4 23v9h9m10 0h9v-9"/><path d="M6 18q12-16 24 0-12 16-24 0Z"/><circle cx="18" cy="18" r="3" fill="#37dfc2"/></svg>SHAWAF</span>
+<span class="label">Phase 1 &nbsp; / &nbsp; Frontend</span>
+<a href="./README.md">Integration guide</a><a href="./ROUTES.md">Route list</a>
+<a download href="./public-api.phase1.yaml">OpenAPI YAML</a><a download href="./public-api.phase1.json">JSON</a>
+</nav></header>
+<div class="panel"><b id="mode">Offline reference</b><span id="tip">To send requests, serve this folder with <code>python -m http.server 8081 --bind 127.0.0.1</code> and open <code>http://localhost:8081</code>.</span></div>
+<noscript>Enable JavaScript for Swagger UI or open the route list above.</noscript>
+<main id="swagger-ui"></main>
+<script src="./assets/spec.js"></script>
+<script src="./assets/swagger-ui-bundle.js"></script>
+<script>
+const local = location.protocol === "http:" && ["localhost","127.0.0.1"].includes(location.hostname);
+if (local) {
+  document.getElementById("mode").textContent="Local requests enabled";
+  document.getElementById("tip").textContent="Use your development stack. Try it out sends real requests and can change data. Set FRONTEND_ORIGIN to "+location.origin+" on the backend.";
+}
+SwaggerUIBundle({
+  spec:window.SHAWAF_SPEC,dom_id:"#swagger-ui",presets:[SwaggerUIBundle.presets.apis],
+  validatorUrl:null,withCredentials:true,persistAuthorization:false,
+  supportedSubmitMethods:local ? ["get","post","put"]:[],
+  docExpansion:"list",deepLinking:true,filter:true,displayRequestDuration:true,
+  defaultModelsExpandDepth:0,defaultModelExpandDepth:2,showExtensions:false
+});
+</script>
+</body>
+</html>

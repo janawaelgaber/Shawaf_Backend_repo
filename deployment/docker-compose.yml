@@ -92,6 +92,7 @@ services:
     environment:
       DATABASE_URL: "postgresql://shawaf_app:shawaf_app@postgres:5432/shawaf?schema=app"
       INFERENCE_BASE_URL: "http://inference-api:8000"
+      FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:-}"
       STORAGE_DRIVER: minio
       MINIO_ENDPOINT: "http://minio:9000"
       MINIO_PUBLIC_ENDPOINT: "${MINIO_PUBLIC_ENDPOINT:-http://localhost:9000}"

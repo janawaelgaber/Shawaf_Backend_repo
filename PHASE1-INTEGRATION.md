@@ -1,6 +1,63 @@
 # SHAWAF Phase 1 integration record
 
-## Five-member checkout
+## Current result | 22 December 2026
+
+**Frontend integration can start against the local build.** Treat the four-label detector as experimental. Two fire samples require review. The invitation notifier has no email transport. These results apply to the working tree based on `896528d` on `codex/phase1-integration`. They do not assert a remote deployment or a Jira status change.
+
+- [Frontend guide](docs/frontend/README.md) and [reproduction steps](docs/testing/README.md)
+- [Jana's SCRUM-99 test](apps/backend/test/phase1-one-run.spec.ts) and [live adapter tests](ai/tests/test_live_windows.py)
+- [Swagger exporter](scripts/build_frontend_swagger.py) and [source contract](contracts/public-api.v1.yaml)
+
+### Product checks
+
+The local [SCRUM-99](https://shawaf.atlassian.net/browse/SCRUM-99) walkthrough passed twice with real inference. The second run checked the corrected queued clip receipt. Both runs printed the following report.
+
+```json
+{"upload_ready":true,"search_moments":9,"alerts":1}
+```
+
+1. A demo administrator uploaded a multipart video. Sealing it again with the same key returned the original job. The two distinct uploads produced two processing jobs, two runs and one pipeline task per upload.
+2. An investigator queried the authorized video for `a person running`. Each search returned nine ranked moments for the selected video with no score in the public result. History and reopening returned saved results. This checks retrieval and persistence. Relevance was not human-scored.
+3. On the final run the clip endpoint returned 21 queued receipts with the same job ID followed by 200. The signed clip and video were nonempty downloads. Removing their signatures yielded 403. The HTTP test checks bytes and permissions. It does not measure browser codec support.
+4. Start and stop requests were replayed. The investigator received one new fight alert per acceptance run. Worker logs explicitly reported suppressed repeats. After the final frame-timing fix, a separate end-to-end replay through monitoring, live inference, the outbox, delivery and public alerts again yielded one fight and suppressed repeats. At the final checkpoint all 18 outbox rows across the scenarios were delivered.
+
+The tests used isolated PostgreSQL, Redis and S3-compatible storage in Docker, with NestJS, FastAPI, Celery and the independent live worker on the Windows host. They used the real model mode and local weights. Indexing and live inference used one GPU in stages. A local H.264 RTSP source fed prerecorded footage over TCP. The physical camera, production load, hosted CI, the complete container-only model deployment and a real frontend application were outside this run. Under concurrent test load one indexing task took 334 seconds and logged an NMS time-limit warning. The first run took 109 seconds for that task. These are observations on this machine.
+
+### Detector evidence
+
+The streaming adapter reuses the checked event tensors and the approach from the separate Testing project without adding a runtime dependency on that folder. Six model files matched by hash. The original desktop model and the adapter gave the same final labels on these seven sample videos when evaluated with the same backend rules. Each was also replayed through the monitor and public alerts flow. New test cameras isolated the additional fire cases from previous cooldowns.
+
+| Sample | Expected | Observed | Outcome |
+|---|---|---|---|
+| rlvs_v_519_38dc0d161d2e.mp4 | fight | fight | Pass, also over local RTSP |
+| le2i_00032.mp4 | fall | fall | Pass |
+| sphar_running_51b30e0314025bbf.mp4 | running | running | Pass |
+| rlvs_nv_358_2851a286a6c0.mp4 | No alert | No alert | Pass |
+| Recording 2026-12-20 190629.mp4 | fire | fire | Pass |
+| Recording 2026-12-20 190454.mp4 | fire | No alert | Missed fire |
+| fire.mp4 | fire | fire and fight | Extra action alert |
+
+Five of seven selected checks matched the expected alert set. This is a functional sample, not an accuracy estimate. The two discrepancies also appeared with the reference detector. The team should review both recordings before changing model thresholds. No threshold was lowered for the tests. Crowd formation was excluded by request.
+
+### Tests and interface corrections
+
+| Check | Result |
+|---|---|
+| Python and contract suite | 382 passed, including migrated PostgreSQL and live worker tests |
+| NestJS build, E2E TypeScript check | Passed |
+| Jest / Vitest / Node tests | 53 / 70 / 16 passed |
+| Public route inventory | All 28 Phase 1 method and path pairs matched Nest startup routes. The development sample endpoint was excluded. |
+| HTTP coverage | Reached all 28 public operations across the checks. The invitation success test used an in-process inbox. A reused invitation token returned 401. |
+| Response validation | 484 successful responses from the second walkthrough matched the runnable schema, including polling. Token and URL values were redacted for structural validation. Additional HTTP tests verified cookies, rejected access, scope and error shapes. |
+| Swagger | Both specs validated. JSON and YAML matched. All seven local links/assets were served over HTTP. The offline and local configuration, guide example syntax and 12 archive entries were checked. No visual browser signoff. |
+
+- The previous queued clip response lacked `clip_job_id`. The service now returns the saved job ID and queued state per the public schema. A ready response contains the signed URL and expiration.
+- A configured `FRONTEND_ORIGIN` enables credentialed NestJS CORS. A preflight from another origin did not receive a matching allow-origin value.
+- A first full test run caught a regression in frame-indexed predictions. Individual observation timestamps are preserved for that path. Both live inference heads still count as one decision per rolling window. A new test prevents one window confirming itself. The full automated rerun passed all 521 checks.
+- The executable Swagger export accounts for the refresh cookie on logout, invalid invitation responses, nullable error fields and native NestJS errors. The original 85-operation public reference remains separate and unchanged.
+- At review time the dependencies SCRUM-82 and SCRUM-140 had open Jira states despite executable code. This was a local rehearsal at Omar's request. The team retains ownership of Jira acceptance.
+
+## Earlier five-member run (historical)
 
 This local merge adds Ola's branch `d31e98b` to the four-member integration at `eaac7fa`. The GitHub heads at comparison were Jana `0b4e219`, Rokayya `152ad1b`, Labib `49bdbbc`, Ola `d31e98b` and Omar `690f7d5`. Omar's local snapshot `0389cf0` is included as well. The remote main branch was `690f7d5`.
 
@@ -32,7 +89,7 @@ This local merge adds Ola's branch `d31e98b` to the four-member integration at `
 - The [model handoff](ai/contracts/ai-integration-mismatches.md) and [saved certificates](ai/contracts/cert/) are evidence from Ola's branch. The original certification videos are not in Git. Keep these results separate from the local runs above.
 - [SCRUM-55](https://shawaf.atlassian.net/browse/SCRUM-55) did not pass on either running clip. One processed window scored fire at 0.642, above 0.60. This is a false model candidate. The duration rule affects whether the worker actually sends an alert. [SCRUM-54](https://shawaf.atlassian.net/browse/SCRUM-54) passed for a close view and missed a smaller distant fire. The model team should also review the early fight prediction on a fall, the conditional action scores and clean fall footage. Retain the supplied events 2.0.0 release while the 2.1.0 fire-priority regression is open.
 - [SCRUM-53](https://shawaf.atlassian.net/browse/SCRUM-53) remains Phase 1 in Jira. The handoff records a team deferral to Phase 2. Confirm scope with the owner. `crowd_formation` remains in the registry but this model cannot return it. Neither SCRUM-53 nor SCRUM-55 is a dependency of SCRUM-140 or SCRUM-99.
-- [SCRUM-99](https://shawaf.atlassian.net/browse/SCRUM-99) requires a single real-stack run and `apps/backend/test/phase1-one-run.spec.ts`. That file is absent. Separate service checks do not certify that ticket. Hardware RTSP streaming, production load and hosted CI remain unverified.
+- [SCRUM-99](https://shawaf.atlassian.net/browse/SCRUM-99) requires a single real-stack run and `apps/backend/test/phase1-one-run.spec.ts`. At that time the test file was absent. The current run above supersedes this limitation. Hardware RTSP streaming, production load and hosted CI remain unverified.
 
 ## Previous four-member integration (historical)
 

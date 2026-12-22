@@ -14,7 +14,7 @@ const CLIP_URL_EXPIRY_SECONDS = 900;
 
 export type ClipResponse =
   | { status: 200; body: { data: { url: string; expires_at: string } } }
-  | { status: 202; body: { data: { state: 'queued'; url: null; expires_at: null } } };
+  | { status: 202; body: { data: { clip_job_id: string; state: 'queued' } } };
 
 interface ClipJobRow {
   clipJobId: string;
@@ -75,7 +75,7 @@ export class ClipsService extends ClipCallbacks {
       return this.signed(clip.clipRef);
     }
     if (clip.state === 'queued') {
-      return queued();
+      return queued(clip.clipJobId);
     }
     if (clip.state === 'failed') {
       // A failed cut is retried under a new clip_job_id so its callbacks are not deduplicated away.
@@ -85,7 +85,7 @@ export class ClipsService extends ClipCallbacks {
       });
       clip = await this.findClip(result.resultId);
       if (clip.state !== 'pending_dispatch') {
-        return clip.state === 'ready' && clip.clipRef ? this.signed(clip.clipRef) : queued();
+        return clip.state === 'ready' && clip.clipRef ? this.signed(clip.clipRef) : queued(clip.clipJobId);
       }
     }
 
@@ -112,7 +112,7 @@ export class ClipsService extends ClipCallbacks {
       where: { clipJobId: clip.clipJobId, state: 'pending_dispatch' },
       data: { state: 'queued' },
     });
-    return queued();
+    return queued(clip.clipJobId);
   }
 
   /** SCRUM-117 clip status callback, applied inside the receipt transaction. */
@@ -151,6 +151,6 @@ export class ClipsService extends ClipCallbacks {
   }
 }
 
-function queued(): ClipResponse {
-  return { status: 202, body: { data: { state: 'queued', url: null, expires_at: null } } };
+function queued(clipJobId: string): ClipResponse {
+  return { status: 202, body: { data: { clip_job_id: clipJobId, state: 'queued' } } };
 }

@@ -72,7 +72,7 @@ describe('ClipsService.requestClip', () => {
 
     const response = await service.requestClip(scope, RESULT, 'investigator', 'req-1');
 
-    expect(response).toEqual({ status: 202, body: { data: { state: 'queued', url: null, expires_at: null } } });
+    expect(response).toEqual({ status: 202, body: { data: { clip_job_id: current()!.clipJobId, state: 'queued' } } });
     const [job, requestId] = inference.submitClipJob.mock.calls[0];
     expect(job).toEqual({
       clip_job_id: current()!.clipJobId,
@@ -91,7 +91,9 @@ describe('ClipsService.requestClip', () => {
 
   it('does not resubmit while a clip is queued', async () => {
     const { service, inference } = setup({ clip: { clipJobId: CLIP_JOB, state: 'queued', clipRef: null } });
-    await expect(service.requestClip(scope, RESULT, 'investigator')).resolves.toMatchObject({ status: 202 });
+    await expect(service.requestClip(scope, RESULT, 'investigator')).resolves.toEqual({
+      status: 202, body: { data: { clip_job_id: CLIP_JOB, state: 'queued' } },
+    });
     expect(inference.submitClipJob).not.toHaveBeenCalled();
   });
 

@@ -1,130 +1,177 @@
-# SHAWAF backend
+# SHAWAF Backend
 
-This is the backend code repository. NestJS, FastAPI, workers, and the local stack are committed here. Reading material stays in the private tasks repository: [shawaf](https://github.com/Nabillco/shawaf).
+SHAWAF lets a user search uploaded footage in natural language, open the matching moments as video clips, and receive incident alerts from live cameras. This repository contains the public API, the Python inference services, the workers and the local development stack.
 
-`main` is the shared line. A member commits on their own branch and opens a pull request into `main`. Omar Mahmoud reviews that pull request and merges it. Nobody else merges into `main`.
+**[Download Swagger UI](docs/frontend/SHAWAF-Frontend-Swagger.zip?raw=1)** · [Frontend guide](docs/frontend/README.md) · [Local deployment](deployment/README.md) · [Test results](PHASE1-INTEGRATION.md) · [Team workflow](#team-workflow)
 
-## Branches
+## Phase 1 at a glance
 
-| Member | Branch | Code in this repository |
-|---|---|---|
-| Jana Wael | `jana` | `apps/backend` shell, login, scope, invitations, health |
-| Rokayya Aly Hosny | `rokayya` | `apps/backend` Prisma schema `app`, storage, cameras, videos, clips |
-| Ahmed Mahmoud Labib | `labib` | `apps/backend` HMAC client, callbacks, search, alerts |
-| Omar Mahmoud | `omar` | `ai` API and workers, `deployment` |
-| Ola Omara | `ola` | `ai` packages, checks, and the `analytics` migration |
-
-Clone the repository and switch to your own branch from the table. Jana uses `jana`. Rokayya uses `rokayya`. Labib uses `labib`. Omar uses `omar`. Ola uses `ola`.
-
-```bash
-git clone https://github.com/janawaelgaber/Shawaf_Backend_repo.git
-cd Shawaf_Backend_repo
-git checkout <your-branch>
-```
-
-Update your branch from `main`, commit, and push that same branch:
-
-```bash
-git pull origin main
-git merge main
-git push -u origin <your-branch>
-```
-
-Open a pull request into `main`. This example is Jana's branch. Each person uses their own branch name.
-
-```bash
-gh pr create --base main --head jana --title "SCRUM-24 login" --body "Implements the login ticket."
-```
-
-The member opens that pull request. Omar reviews it on GitHub and presses merge. A member does not merge their own pull request, except Omar when the branch is `omar`. Do not push directly to `main`, and do not force-push `main`.
-
-The owner invites each person from **Settings → Collaborators**. Use that person's GitHub username.
-
-## What you need while coding
-
-The browser calls NestJS on port `4000` at `/api/v1`. NestJS calls FastAPI on port `8000` at `/internal/v1`. Python calls NestJS back at `/internal/v1`.
-
-PostgreSQL database `shawaf` has two schemas. `shawaf_app` writes `app`. `shawaf_ai` writes `analytics`. There is no foreign key between them. Rokayya adds Prisma migrations for `app`. Ola's SCRUM-138 is the only Alembic migration for `analytics`.
-
-Redis queues are `pipeline.gpu`, `pipeline.cpu`, `media.clips`, and `callbacks`. A processing message is `job_id` only. Object storage is the bucket `shawaf-media`.
-
-HMAC uses `NEST_TO_AI_HMAC_SECRET` from NestJS to FastAPI and `AI_TO_NEST_HMAC_SECRET` from Python to NestJS.
-
-Phase 1 does not wait for Phase 2. Do not add a field, table, or error code that the ticket does not name. Unspecified behavior is listed in the tasks repository at `02-Backend-Implementation-Guides/07-Open-Decisions.md`.
-
-## Where the contracts are
-
-| Question | Read this in `shawaf` |
+| If you are working on… | Start here |
 |---|---|
-| Your tickets | `02-Backend-Implementation-Guides/` |
-| Columns | `01-API-Contract/10-database-erd.md` |
-| Public JSON | `01-API-Contract/openapi/public-api.v1.yaml` |
-| Internal JSON | `01-API-Contract/openapi/internal-inference-api.v1.yaml` and `internal-callbacks.v1.yaml` |
-| Folders | `01-API-Contract/07-repository-layout.md` |
+| A browser or mobile client | [Frontend guide](docs/frontend/README.md) and the 28 active operations in the Swagger ZIP |
+| Accounts, permissions, media, search or alerts | [NestJS guide](apps/backend/README.md) and [source](apps/backend/src) |
+| Video processing, models or live inference | [Python guide](ai/README.md) and [live worker](ai/live/worker.py) |
+| Local services and migrations | [Compose configuration](deployment/docker-compose.yml) and [environment template](deployment/.env.example) |
+| Reproducing the end-to-end check | [Test setup](docs/testing/README.md) and [SCRUM-99](apps/backend/test/phase1-one-run.spec.ts) |
 
-## Layout
+The current build supports frontend integration. Live alerts are experimental. The detector covers **fight, fall, running and fire**. Keep crowd formation disabled. The [verification report](PHASE1-INTEGRATION.md) documents a missed fire and an extra fight alert on fire footage. The development invitation notifier does not send email.
 
-```text
-apps/web/         Frontend placeholder. Empty until the frontend ticket.
-apps/backend/     NestJS on port 4000. Jana, Rokayya, and Labib.
-ai/               FastAPI on port 8000, workers, and analytics models. Omar and Ola.
-deployment/       PostgreSQL, Redis, and MinIO. Omar, SCRUM-16.
-contracts/        Shared JSON Schemas and OpenAPI documents.
-scripts/          repo_tree.py checks this layout (SCRUM-120).
-```
+## Start locally
 
-`apps/api`, `apps/ml-api`, and `apps/worker` must not exist. Check the layout with `python scripts/repo_tree.py`.
-
-Each member fills the module named on their ticket. See the [deployment README](deployment/README.md) for Omar's completed implementation, local checks, and pending integration.
-
-## Run it locally
-
-Use [the deployment guide](deployment/README.md#start-the-stack) for the combined NestJS and FastAPI stack. From the repository root with Docker running, use a fresh local development database for the first check.
+Install Git and Docker with Compose v2. The commands below use PowerShell. Run the stack on a trusted development machine with a disposable database. The Compose defaults include local credentials and publish development ports.
 
 ```powershell
+git clone https://github.com/janawaelgaber/Shawaf_Backend_repo.git
+Set-Location Shawaf_Backend_repo
 Set-Location deployment
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-docker compose up -d --build
-docker compose ps -a
-docker compose logs --tail=30 backend inference-api
 ```
 
-When the APIs are listening, run these checks from `deployment`. Seed only a disposable local demo database. The demo logins are in the [NestJS guide](apps/backend/README.md#local-demo-users).
+Choose the model mode before starting. The default is useful for authentication, API work and infrastructure checks.
+
+| Setting in `deployment/.env` | Behavior |
+|---|---|
+| `PACKAGE_MODE=unconnected` | Starts without model weights. Indexing reports `MODELS_NOT_CONNECTED`. Live detection produces no alerts. |
+| `PACKAGE_MODE=real` | Enables the model packages. Follow [real model setup](#real-model-setup) first. |
+| `FRONTEND_ORIGIN` | Set one exact browser origin without a trailing slash. Use `http://localhost:8081` for local Swagger. Leave empty for same-origin use. |
+| `MINIO_PUBLIC_ENDPOINT` | Browser-reachable storage origin used to sign playback URLs. The local default is `http://localhost:9000`. |
+
+From `deployment`, start the stack and check the service state.
 
 ```powershell
-docker compose exec backend npm run seed:local
-curl.exe -i http://localhost/api/v1/health/ready
-curl.exe -i http://localhost:8000/internal/v1/health/ready
-curl.exe -i http://localhost/internal/v1/health/live
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps -a
+docker compose logs --tail=40 backend inference-api
 ```
 
-Expect the public and internal readiness checks to report healthy dependencies. The last request goes through Nginx, which blocks internal routes with HTTP 403. With `PACKAGE_MODE=unconnected`, healthy infrastructure still cannot produce real model results. Check [Phase 1 integration](PHASE1-INTEGRATION.md) for evidence and remaining dependencies.
+Compose applies Prisma and Alembic migrations before starting the APIs. On a fresh volume, PostgreSQL initialization and model loading can take time. The one-time `minio-init` and `minio-cors` containers should exit with code 0.
 
-For local development outside Docker, use Node 22 and Python 3.11 or newer. Start only the dependencies you need so the API ports are free. Install Python with `python -m pip install -e "ai[dev]"` from the root. Export `AI_DATABASE_URL` and set the Redis and storage endpoints for your host. For NestJS see [backend configuration](apps/backend/README.md). The existing Alembic migration belongs to SCRUM-138. Compose applies it to `analytics` and Prisma applies the application migrations to `app`.
+```powershell
+(Invoke-RestMethod "http://localhost/api/v1/health/ready").data
+(Invoke-RestMethod "http://localhost:8000/internal/v1/health/ready").data
+docker compose exec inference-worker-cpu celery -A ai.workers.celery_app:celery_app inspect ping
+```
 
-## Rokayya — Phase 1 Media and Data Implementation
+Expect `database` and `storage` to be up on the public check, `postgres`, `redis` and `bucket` to be up on the internal check, and a worker reply of `pong`. These checks verify service connectivity. Run the end-to-end test to verify actual model output.
 
-The `rokayya` branch contains Member 2's backend media and data implementation.
+For **a disposable local demo only**, run `docker compose exec backend npm run seed:local` once the API starts. Use the [demo accounts](apps/backend/README.md#local-demo-users) for the two roles. Keep real credentials out of Git. To stop the stack and keep named volumes, run `docker compose down` from `deployment`.
 
-### Implemented areas
+### Real model setup
 
-| Ticket | Area | Implementation |
+The repository includes the package code and [pinned weight manifest](ai/packages/tools/weights.lock.json). Obtain read access to the private model store and authenticate locally. Use a Python environment with the [model dependencies](ai/README.md#real-ai-packages-scrum-140). From the repository root, download and verify the files before rebuilding.
+
+```powershell
+python -m ai.packages.tools.download_weights
+python -m ai.packages.tools.download_weights --verify
+$env:PACKAGE_MODE = "real"
+docker compose -f deployment/docker-compose.yml up -d --build
+docker compose -f deployment/docker-compose.yml ps -a
+```
+
+The shell setting applies to that PowerShell session. For a persistent choice, set the same value in `deployment/.env`. Keep the API, workers and live service in the same mode. The supplied model image uses CPU PyTorch. The optional [GPU profile](deployment/README.md#optional-gpu-worker) selects a separate queue. Hardware acceleration requires a compatible runtime and build.
+
+## Frontend integration
+
+1. Download the [Swagger ZIP](docs/frontend/SHAWAF-Frontend-Swagger.zip?raw=1), extract the entire directory and open `index.html` for offline documentation. The repository's HTML file is a build template.
+2. For interactive requests, set `FRONTEND_ORIGIN=http://localhost:8081` before starting the backend. After changing it, run `docker compose up -d backend minio-cors` from `deployment`.
+3. In the **extracted ZIP folder**, run `python -m http.server 8081 --bind 127.0.0.1`. Open [Swagger UI](http://localhost:8081) and select the local NestJS server or the proxy.
+4. Call `POST /auth/login`. Paste only `data.access_token` into **Authorize**. Send cookies with browser requests. The backend sets an HttpOnly refresh cookie. Use the same hostname throughout.
+
+The ZIP includes the active OpenAPI YAML and JSON files, a route table and examples. The [full public contract](contracts/public-api.v1.yaml) contains 85 operations. Use the **28 marked `x-phase: 1`** in this build. The other 57 are reference material. Frontend clients use the public API and signed media links. HMAC keys and internal endpoints stay on the server.
+
+| Interface | Address | Use |
 |---|---|---|
-| SCRUM-31 | Object storage | Private `shawaf-media` bucket integration, local storage driver, object upload/head operations, signed GET URLs, and standardized object keys |
-| SCRUM-32 | Video uploads and sealing | Upload creation, object verification, video persistence, idempotent sealing, and processing-job creation |
-| SCRUM-36 | Video metadata and search scope | Processing callback handling, media metadata persistence, ready/failed/running states, and authorized ready-video filtering |
-| SCRUM-37 | Processing dispatch | Processing job dispatch through the inference client, queued-state updates, and pending-dispatch response behavior |
-| SCRUM-81 | Video playback | Camera-scoped playback authorization, ready-state validation, short-lived signed MinIO URLs, and local fixture fallback |
+| Nginx | `http://localhost/api/v1` | Public gateway. Requests to `/internal/` through the proxy return 403. |
+| NestJS | `http://localhost:4000/api/v1` | Public API for local development |
+| FastAPI | `http://localhost:8000/internal/v1` | Inference service and direct local diagnostics |
+| Object storage | `http://localhost:9000` | Private objects accessed with signed URLs |
+| Storage console | `http://localhost:9001` | Local operator tools |
 
-### Storage conventions
+## How requests move through the system
 
-- Bucket: `shawaf-media`
-- Bucket access: private; anonymous public access is not enabled.
-- Original videos: `videos/{video_id}/original.mp4`
-- Clips: `clips/{video_id}/{start}-{end}-h264_720p.mp4`
+```mermaid
+flowchart LR
+    UI["Frontend"] -->|Public API| N["NestJS"]
+    N -->|Prisma| A[("PostgreSQL app")]
+    N -->|Signed requests| F["FastAPI"]
+    F --> D[("PostgreSQL analytics")]
+    F -->|Publish job IDs| R[("Redis")]
+    R --> W["Celery workers"]
+    W --> D
+    C["Camera or fixture"] --> L["Live worker"]
+    L --> D
+    L -->|Callback IDs| R
+    W -->|Signed callbacks| N
+    N --> S[("Private media bucket")]
+    W --> S
+    UI -->|Signed playback| S
+    W --> I[("Retrieval index")]
+    F --> I
+```
 
-### Verification notes
+### Upload, search and playback
 
-The [integration record](PHASE1-INTEGRATION.md) separates the real storage and service checks from tests using model doubles.
+1. An `org_admin` registers a camera at a site. `POST /uploads` accepts the video and metadata as a multipart request. NestJS stores the original under `videos/{video_id}/original.mp4`.
+2. Seal the upload with `PUT /uploads/{uploadId}/seal` using the upload ID as `Idempotency-Key`. Reuse the key when retrying. The worker probes and indexes the video. Poll `GET /videos/{videoId}/status` through `pending_dispatch`, `queued` and `running` until `ready` or `failed`.
+3. Both roles can search authorized footage. Send `POST /search` with `query_text` and `identity_reference: null`. NestJS stores the search and ranked results. Use `GET /search` for history and `GET /search/{searchId}` to reopen it.
+4. An authorized `investigator` requests a moment with `POST /search-results/{resultId}/clip` and an empty JSON object. A 202 response contains `clip_job_id` and `state: "queued"`. Repeat the same POST until a 200 response contains `url` and `expires_at`. The worker uses the stored playback bounds and saves `clips/{video_id}/{start}-{end}-h264_720p.mp4`. The browser opens the signed URL as issued.
 
-See [backend implementation details](apps/backend/README.md) for service responsibilities, routes, configuration, and test commands.
+### Live cameras and alerts
+
+An administrator configures the stream and detection rules, then starts monitoring. The independent live worker reads RTSP over TCP or a local fixture. It checks confidence, duration and cooldown per camera and label, saves an outbox record and queues delivery. NestJS validates the signed callback and stores the alert. Clients refresh `GET /alerts` and deduplicate by `alert_id`. A monitoring setting of `on` confirms configuration. Actual frame reception is runtime state.
+
+## Service boundaries
+
+| Component | Responsibility |
+|---|---|
+| [NestJS](apps/backend/src) | Authentication, organization and camera scope, uploads, search history, clips, alerts and callback receipts |
+| [FastAPI](ai/api) | Internal jobs, inference, scoped retrieval and stream configuration |
+| [PostgreSQL](deployment/postgres/init.sql) | `shawaf_app` owns application data in `app` via [Prisma](apps/backend/prisma). `shawaf_ai` owns internal records in `analytics` via [Alembic](ai/persistence). Cross-schema IDs have no foreign keys. |
+| [Celery and Redis](ai/workers) | CPU consumes `pipeline.cpu`, `media.clips` and `callbacks`. The optional GPU worker consumes `pipeline.gpu`. Processing messages carry a job ID. Celery Beat handles scheduling. |
+| [Live worker](ai/live) | Runs independently of the Celery queues with a stable `LIVE_WORKER_ID`. Frames stay in memory. |
+| Storage | MinIO-compatible private bucket `shawaf-media` for videos and clips. Workers and the query service share the private retrieval index on `retrieval-data`. |
+
+Internal requests use `NEST_TO_AI_HMAC_SECRET`. Callback delivery uses `AI_TO_NEST_HMAC_SECRET`. Keep each value consistent between its sender and verifier. See the [inference contract](contracts/internal-inference-api.v1.yaml), [callback contract](contracts/internal-callbacks.v1.yaml) and [shared schemas](contracts).
+
+The [NestJS media guide](apps/backend/README.md) covers storage (SCRUM-31), upload and sealing (SCRUM-32), metadata and search scope (SCRUM-36), dispatch (SCRUM-37) and playback (SCRUM-81).
+
+## Tests and known limits
+
+The [local verification report](PHASE1-INTEGRATION.md) records **521 automated checks passed** and two real-model walkthroughs. Each walkthrough produced a ready upload, nine ranked moments and one alert during replay. These results cover an isolated local environment. Production load and a physical camera remain unverified.
+
+| Check | Where to run | Command |
+|---|---|---|
+| Repository layout | Repository root | `python scripts/repo_tree.py` |
+| NestJS unit tests and build | `apps/backend` | `npm ci`, `npm run prisma:generate`, `npm test`, `npm run build` |
+| Python and contracts | Repository root | `python -m pip install -e "ai[dev]"`, then `python -m pytest -q ai/tests scripts` |
+| End-to-end with real models | `apps/backend` | Follow the [isolated test setup](docs/testing/README.md), then `npm run test:e2e:phase1` with Node 24 |
+
+Database-backed tests require disposable test databases. The [test setup](docs/testing/README.md) also explains how to rebuild the Swagger handoff. If the public API changes, update the contract, regenerate the ZIP and verify its route list against NestJS.
+
+## Team workflow
+
+| Member | Branch | Main responsibility |
+|---|---|---|
+| Jana Wael | `jana` | NestJS foundation, sessions, permissions, invitations and integration checks |
+| Rokayya Aly Hosny | `rokayya` | Prisma, cameras, storage, video processing state and clip requests |
+| Ahmed Mahmoud Labib | `labib` | Inference client, signed callbacks, search and alerts |
+| Omar Mahmoud | `omar` | FastAPI, processing workers, live monitoring, deployment and merge review |
+| Ola Omara | `ola` | AI packages, validation, retrieval and analytics migration |
+
+Start from a clean working tree. Replace `<your-branch>` with your branch above. Bring in the latest integration before working, run the relevant tests and push your branch.
+
+```bash
+git fetch origin
+git switch <your-branch>
+git merge origin/main
+# Make and test your changes.
+git status --short
+git add <changed-files>
+git commit -m "SCRUM-<id> Describe the change"
+git push -u origin HEAD
+```
+
+Open a pull request into `main` with the Jira ID, test results and any contract or migration changes. Omar reviews and merges the team's pull requests. Keep personal environment files, checkpoints, test recordings and access tokens out of commits.
+
+Implementation guides, the ERD and open decisions live in the [team documentation repository](https://github.com/Nabillco/shawaf). The frontend team maintains its own application. `apps/web` is a layout placeholder in this checkout.

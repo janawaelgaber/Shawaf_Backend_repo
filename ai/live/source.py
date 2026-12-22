@@ -1,5 +1,6 @@
 """SCRUM-86. Read RTSP or the local fixture into memory."""
 
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,7 +27,9 @@ class FrameSource:
         while not stop.is_set():
             try:
                 if rtsp_url is None:
-                    source = av.open(str(sample))
+                    # Local test override only. A request cannot supply a file path.
+                    path = os.environ.get("SHAWAF_LIVE_FIXTURE") if sample == SAMPLE else None
+                    source = av.open(str(path or sample))
                 else:
                     source = av.open(rtsp_url, format="rtsp", timeout=(5, 5),
                                      options={"rtsp_transport": "tcp"})
@@ -47,6 +50,10 @@ class FrameSource:
                                 return
                         self.open = True
                         delay = 1
+                        if max(frame.width, frame.height) > 1920:
+                            ratio = 1280 / max(frame.width, frame.height)
+                            frame = frame.reformat(width=max(2, int(frame.width * ratio)),
+                                                   height=max(2, int(frame.height * ratio)))
                         yield timestamp, frame.to_ndarray(format="bgr24")
             except (av.FFmpegError, OSError, IndexError):
                 pass

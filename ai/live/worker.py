@@ -3,7 +3,8 @@
 import logging
 import os
 import signal
-from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from time import monotonic
 from datetime import datetime, timezone
 from threading import Event, Thread
 from uuid import UUID, uuid4
@@ -14,6 +15,8 @@ from ai.contracts.models.live_event import LiveEventCallback
 from ai.live.rules import RuleGate
 from ai.live.source import FrameSource
 from ai.live.status import report
+from ai.live.windows import RollingFrames, latest_windows
+from ai.packages.event_stream import LiveWindow, FireSamples, blank_window
 from ai.packages.events import detect_events
 from ai.persistence.models import LiveCamera, OutboxCallback
 from ai.persistence.session import get_engine, new_session
@@ -22,7 +25,6 @@ from ai.workers.queues import HEARTBEAT_SECONDS
 from ai.workers.tasks.callbacks import add_pending_callback, publish_callback
 
 logger = logging.getLogger(__name__)
-BATCH_FRAMES = 8
 EVENT_PATH = "/internal/v1/live-events"
 
 
@@ -88,52 +90,82 @@ def record_event(camera, detection, cooldown_s, *, fixture=False):
     return True
 
 
-def analyze(camera, gate, samples, *, fixture=False):
-    detected = detect_events(camera.camera_id, [frame for _, frame in samples])
-    grouped = defaultdict(list)
-    for detection in detected.detections:
-        if 0 <= detection.frame_index < len(samples):
-            grouped[detection.frame_index].append(detection)
-    # The model scores a window, typically reporting only one source index.
-    # Unscored frames are not negative votes. An empty window breaks continuity.
-    if not grouped:
+def analyze(camera, gate, samples, *, fixture=False, window=None, current=None):
+    frames = window if window is not None else [frame for _, frame in samples]
+    answer = detect_events(camera.camera_id, frames)
+    if current is not None and not current():
         gate.interrupted()
         return
-    for index in sorted(grouped):
-        timestamp = samples[index][0]
-        for detection in gate.confirmed(grouped[index], timestamp):
+    valid = [row for row in answer.detections if 0 <= row.frame_index < len(samples)]
+    if not valid:
+        gate.interrupted()
+        return
+    if window is None:
+        # A frame-indexed detector can report several distinct observation
+        # times in one batch. Keep simultaneous predictions in the same vote.
+        by_frame = {}
+        for row in valid:
+            by_frame.setdefault(row.frame_index, []).append(row)
+        decisions = [(samples[i][0], by_frame[i]) for i in sorted(by_frame)]
+    else:
+        # Both heads describe a single rolling window. The fire sample index
+        # is supporting evidence, never a second independent observation.
+        decisions = [(samples[-1][0], valid)]
+    for timestamp, votes in decisions:
+        for detection in gate.confirmed(votes, timestamp, two_votes=window is not None):
             label = detection.label.value
             if record_event(camera, detection, gate.rules[label]["cooldown_s"], fixture=fixture):
                 gate.last_sent[label] = timestamp
+                logger.info("Camera %s delivered to outbox: %s", camera.camera_id, label)
 
 
 def watch(camera, stop: Event, *, fixture=False):
     source = FrameSource(camera.camera_id, camera.config_version)
     gate = RuleGate(camera.camera_id, camera.rules)
-    last_report = None
-    samples = []
-    try:
+    rolling = RollingFrames()
+    replay = camera.rtsp_url is None
+
+    def samples():
+        last_report = None
         for sample in source.frames(camera.rtsp_url, stop):
             if stop.is_set():
-                break
-            if sample is None:
-                report(camera, False)
-                last_report = None
-                if samples:
-                    analyze(camera, gate, samples, fixture=fixture)
-                    samples.clear()
-                gate.interrupted()
-                continue
-            if last_report is None or sample[0] - last_report >= HEARTBEAT_SECONDS:
+                return
+            now = monotonic()
+            if sample is None or last_report is None or now - last_report >= HEARTBEAT_SECONDS:
                 report(camera, source.open)
-                last_report = sample[0]
-            samples.append(sample)
-            if len(samples) >= BATCH_FRAMES:
-                analyze(camera, gate, samples, fixture=fixture)
-                samples.clear()
+                last_report = now if sample is not None else None
+            yield sample
+
+    try:
+        windows = (filter(None, map(rolling.append, samples())) if replay
+                   else latest_windows(samples(), rolling, stop))
+        previous = None
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="yolo-cpu") as pool:
+            for batch in windows:
+                if stop.is_set():
+                    break
+                images = [frame for _, frame in batch.samples]
+                if previous != batch.epoch:
+                    gate.interrupted()
+                    fire = FireSamples()
+                if blank_window(images):
+                    previous = None
+                    gate.interrupted()
+                    continue
+                previous = batch.epoch
+                window = LiveWindow(images, batch.begin, fire, pool)
+
+                def current():
+                    return (not stop.is_set() and batch.epoch == rolling.epoch
+                            and (replay or monotonic() - batch.samples[-1][0] <= 1.5))
+
+                analyze(camera, gate, batch.samples, fixture=fixture, window=window, current=current)
+                if not current():
+                    previous = None
     except Exception as exc:
         logger.error("Camera %s stopped: %s", camera.camera_id, type(exc).__name__)
     finally:
+        stop.set()
         report(camera, False)
 
 

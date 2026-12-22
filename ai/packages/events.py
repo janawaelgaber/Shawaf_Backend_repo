@@ -2,6 +2,7 @@ from typing import Any
 from uuid import UUID
 
 from ai.contracts.packages import DetectionList, PackageMode
+from ai.packages.event_stream import LiveWindow
 from ai.pipeline.validation import check_detection, get_mode, guarded, load_vendor
 
 
@@ -25,7 +26,11 @@ def detect_events(camera_id: UUID, frames: Any) -> DetectionList:
     camera = UUID(str(camera_id))
 
     def run() -> DetectionList:
-        raw = vendor.detect_events(camera_id, frames)
+        # A stream owns its overlap cache. Standalone package checks stay stateless.
+        if isinstance(frames, LiveWindow):
+            raw = frames.candidates(vendor, camera)
+        else:
+            raw = vendor.detect_events(camera_id, frames)
         checked = [check_detection(item, camera) for item in _rows(raw)]
         return DetectionList(detections=[item for item in checked if item is not None])
 

@@ -68,15 +68,15 @@ PostgreSQL still owns the application history and analytics records.
 To switch back, set `$env:PACKAGE_MODE = "unconnected"` and rerun the Compose build. Keep all model services in the
 same mode. See the [integration report](../PHASE1-INTEGRATION.md) for model limits.
 
-## Env file
+## Environment file
 
-`deployment/.env.example` holds the local values. Copy it where it is needed:
+Compose reads `deployment/.env` when started from this directory. From the repository root, create it only if absent.
 
-```bash
-cp deployment/.env.example apps/backend/.env          # Windows: copy deployment\.env.example apps\backend\.env
+```powershell
+if (-not (Test-Path deployment/.env)) { Copy-Item deployment/.env.example deployment/.env }
 ```
 
-Never commit a real `.env`. The `.gitignore` rule `!.env.example` keeps the example file tracked.
+For a standalone NestJS process, follow the [backend setup](../apps/backend/README.md). Keep both local environment files out of Git. The tracked template is `deployment/.env.example`.
 
 ## Check it
 
@@ -176,3 +176,8 @@ The CPU worker consumes `callbacks.deliver` with an outbox UUID and posts the st
 - For the checks on the combined stack see the [integration record](../PHASE1-INTEGRATION.md). See the [SCRUM-92 retry policy and tests](../ai/README.md#worker-retries-scrum-92).
 - Verify the one-second readiness budget under slow dependencies and the default Compose shutdown grace period with an in-flight task.
 
+## Browser access and live test video
+
+Set `FRONTEND_ORIGIN` to the exact origin serving the browser client and recreate the backend service. NestJS enables credentialed cross-origin requests for that origin. Without this value, use same-origin access. Bucket CORS is configured separately. For local Swagger use `http://localhost:8081` and the localhost API server.
+
+The live worker accepts a server-controlled fixture for a null RTSP URL. See the [fixture and one-run instructions](../docs/testing/README.md) and the [frontend guide](../docs/frontend/README.md).

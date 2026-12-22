@@ -10,7 +10,7 @@ type ScopedRequest = AuthedRequest & { cameraScope?: CameraScope };
 /**
  * SCRUM-82. POST /api/v1/search-results/:resultId/clip
  * 200 { data: { url, expires_at } } when the clip is ready.
- * 202 { data: { state: 'queued', url: null, expires_at: null } } until SCRUM-136 delivers clip_ref.
+ * 202 { data: { clip_job_id, state: 'queued' } } until SCRUM-136 delivers clip_ref.
  * Calling again is safe: a ready clip is returned without being cut again.
  */
 @ScopedRoute()
